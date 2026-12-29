@@ -1,0 +1,360 @@
+openapi: 3.1.0
+info:
+  title: 大树控制面 — 资源与发布 Mock 接口
+  version: dev-v1.1
+  description: >-
+    历史 V1 兼容契约（保留原字段与编号），新版响应使用 openapi.control-v2-local-demo.yaml。总体 V3.5、专项 V1.3。
+    此文件仅描述当前已实现的本机演示资源与发布接口，不是生产契约。
+    控制面只编排领域接口，Mock 结果不代表真实发布。版本、权限、审批消费、持久化以及游标分页的正式领域契约仍须评审。
+    入口业务调用预算 10 秒，请求 JSON 最大 65536 字节，幂等键最长 128 字节；
+    Mock 幂等记录仅在当前进程中保留，重启后丢失，不允许用于生产重试保障。
+servers:
+  - url: /api/v1
+security:
+  - developmentBearer: []
+paths:
+  /resources:
+    get:
+      operationId: listResources
+      summary: 查询当前开发作用域的资源
+      responses:
+        '200':
+          description: 当前 Mock 资源，尚未提供正式分页
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Resource'}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: registerResource
+      summary: 负责人登记资源
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResourceInput'}
+      responses:
+        '201':
+          description: 资源登记成功；不代表已发布或已授权
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Resource'}
+        default: {$ref: '#/components/responses/Problem'}
+  /delivery-bindings:
+    get:
+      operationId: listBindings
+      responses:
+        '200':
+          description: 当前作用域绑定列表（Mock 未分页）
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Binding'}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createBinding
+      summary: 登记候选环境绑定，不激活
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BindingInput'}
+      responses:
+        '201':
+          description: 已创建绑定
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Binding'}
+        default: {$ref: '#/components/responses/Problem'}
+  /delivery-bindings/{id}/plans/preview:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: previewPublication
+      summary: 只读预览，不创建审批或发布操作
+      requestBody: {$ref: '#/components/requestBodies/Plan'}
+      responses:
+        '200':
+          description: 预览计划；保留其 expected_generation 供提交时核验
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Plan'}
+        default: {$ref: '#/components/responses/Problem'}
+  /delivery-bindings/{id}/submissions:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: submitPublication
+      summary: 提交候选计划审批，代次变化返回 STATE_CONFLICT
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {$ref: '#/components/requestBodies/Plan'}
+      responses:
+        '201':
+          description: 已创建待审请求
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Approval'}
+        default: {$ref: '#/components/responses/Problem'}
+  /approvals:
+    get:
+      operationId: listPublicationApprovals
+      responses:
+        '200':
+          description: 发布审批列表（不包含员工流程会签，Mock 未分页）
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Approval'}}
+        default: {$ref: '#/components/responses/Problem'}
+  /approvals/{id}/decisions:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: decidePublication
+      summary: 审批人批准或退回；不得自批
+      description: 此处仅描述发布审批分支；员工会签分支另行冻结契约。
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [APPROVE, RETURN]}
+                reason: {type: string, maxLength: 600}
+      responses:
+        '200':
+          description: 审批结论，不代表发布结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Approval'}
+        default: {$ref: '#/components/responses/Problem'}
+  /approvals/{id}/withdrawals:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: withdrawPublicationApproval
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '200':
+          description: 原待审请求已撤回
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Approval'}
+        default: {$ref: '#/components/responses/Problem'}
+  /delivery-bindings/{id}/operations:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: startPublication
+      summary: 发布员按已批准计划受理操作
+      description: Mock 先记录唯一消费及 QUEUED 操作，随后独立模拟执行。只允许同一绑定一个在途操作。真实审批消费回执与持久恢复尚未接入。
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approval_id]
+              properties:
+                approval_id: {type: string, minLength: 1}
+      responses:
+        '202':
+          description: 已受理，非已发布；同键同参返回原受理回执
+          headers:
+            Location:
+              required: true
+              schema: {type: string}
+            X-Request-ID: {$ref: '#/components/headers/RequestID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default: {$ref: '#/components/responses/Problem'}
+  /operations:
+    get:
+      operationId: listOperations
+      responses:
+        '200':
+          description: 当前作用域操作列表（Mock 未分页）
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Operation'}}
+        default: {$ref: '#/components/responses/Problem'}
+  /operations/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      operationId: getOperation
+      responses:
+        '200':
+          description: 查询原操作；查询成功不等于业务操作成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default: {$ref: '#/components/responses/Problem'}
+  /operations/{id}/reconciliations:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: reconcileOperation
+      summary: 对原操作执行模拟只读目标核对，不重新应用目标
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '200':
+          description: 本次核对已完成，原操作可能仍处于 RECONCILING
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    developmentBearer:
+      type: http
+      scheme: bearer
+      description: 本机开发角色令牌，不是企业身份或真实生产授权。
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, minLength: 1}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 调用者、Mock 租户/团队/环境及命令作用域隔离；重放重新检查角色。同键异参返回 409。
+      schema: {type: string, minLength: 1, maxLength: 128}
+  headers:
+    RequestID:
+      required: true
+      schema: {type: string, minLength: 1}
+  requestBodies:
+    Empty:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false}
+    Plan:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlanInput'}
+  responses:
+    Problem:
+      description: 已知平台业务或系统失败；依统一错误码规范映射 HTTP 状态。未受理不得伪造 202。
+      headers:
+        X-Request-ID: {$ref: '#/components/headers/RequestID'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      type: object
+      required: [status, title, code, request_id, error_id, error_type, detail]
+      properties:
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        request_id: {type: string, minLength: 1}
+        error_id: {type: integer, minimum: 10000, maximum: 39999}
+        error_type: {type: string, enum: [SYSTEM, BUSINESS]}
+        detail: {type: string}
+      oneOf:
+        - properties: {status: {const: 400}, code: {const: INVALID_INPUT}, error_id: {const: 30001}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 400}, code: {const: INVALID_FORMAT}, error_id: {const: 30002}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 400}, code: {const: MISSING_PARAMETER}, error_id: {const: 30003}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 400}, code: {const: INVALID_PARAMETER}, error_id: {const: 30004}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 401}, code: {const: UNAUTHENTICATED}, error_id: {const: 30101}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 403}, code: {const: FORBIDDEN}, error_id: {const: 30102}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 404}, code: {const: NOT_FOUND}, error_id: {const: 30201}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 409}, code: {const: STATE_CONFLICT}, error_id: {const: 30202}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 409}, code: {const: IDEMPOTENCY_CONFLICT}, error_id: {const: 30203}, error_type: {const: BUSINESS}}
+        - properties: {status: {const: 500}, code: {const: INTERNAL_ERROR}, error_id: {const: 10001}, error_type: {const: SYSTEM}}
+        - properties: {status: {const: 503}, code: {const: DEPENDENCY_UNAVAILABLE}, error_id: {const: 10002}, error_type: {const: SYSTEM}}
+        - properties: {status: {const: 504}, code: {const: UPSTREAM_TIMEOUT}, error_id: {const: 10004}, error_type: {const: SYSTEM}}
+    ResourceInput:
+      type: object
+      required: [name, kind, description]
+      properties:
+        kind: {type: string, enum: [MCP, SKILL, PLUGIN, SERVICE, CODE, WORKFLOW]}
+        name: {type: string, minLength: 1, maxLength: 180}
+        description: {type: string, minLength: 1, maxLength: 1200}
+        code_path: {type: string}
+        workflow_ref: {type: string}
+        related_code_ids: {type: array, maxItems: 32, uniqueItems: true, items: {type: string}}
+        test_deployment_ref: {type: string}
+        production_deployment_ref: {type: string}
+      description: CODE 需要 code_path；WORKFLOW 需要 workflow_ref；SERVICE 需要关联 CODE 和不同的测试/生产部署引用。长度上限在 Mock 实际按 UTF-8 字节校验。
+    Resource:
+      allOf:
+        - {$ref: '#/components/schemas/ResourceInput'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: string}
+    BindingInput:
+      type: object
+      required: [resource_id, environment_ref, lane_key]
+      properties:
+        resource_id: {type: string}
+        environment_ref: {type: string}
+        lane_key: {type: string, minLength: 1, maxLength: 64}
+    Binding:
+      allOf:
+        - {$ref: '#/components/schemas/BindingInput'}
+        - type: object
+          required: [id, generation]
+          properties:
+            id: {type: string}
+            generation: {type: integer, minimum: 0}
+            deployment_ref: {type: string}
+            active_approval_id: {type: string}
+    PlanInput:
+      type: object
+      properties:
+        revision_ref: {type: string, minLength: 1, maxLength: 200}
+        endpoint: {type: string, maxLength: 300, description: MCP 必填，HTTPS 且不含凭据、查询或片段}
+        expected_generation: {type: integer, minimum: 0, description: 新客户端须传已确认预览的代次；旧演示客户端兼容省略}
+      required: [revision_ref]
+    Plan:
+      allOf:
+        - {$ref: '#/components/schemas/PlanInput'}
+        - type: object
+          required: [binding_id, resource_id, environment_ref, lane_key, expected_generation]
+          properties:
+            binding_id: {type: string}
+            resource_id: {type: string}
+            environment_ref: {type: string}
+            lane_key: {type: string}
+            deployment_ref: {type: string}
+    Approval:
+      type: object
+      required: [id, plan, state, requester]
+      properties:
+        id: {type: string}
+        plan: {$ref: '#/components/schemas/Plan'}
+        state: {type: string, enum: [PENDING, APPROVED, RETURNED, WITHDRAWN]}
+        requester: {type: string}
+        reason: {type: string}
+    Operation:
+      type: object
+      required: [id, operation_id, state, status, status_url, approval_id, plan, receipts]
+      description: id/state 为兼容字段，分别与 operation_id/status 相等；status_url 指向原操作查询地址。
+      properties:
+        id: {type: string}
+        operation_id: {type: string}
+        state: {$ref: '#/components/schemas/OperationState'}
+        status: {$ref: '#/components/schemas/OperationState'}
+        status_url: {type: string}
+        approval_id: {type: string}
+        plan: {$ref: '#/components/schemas/Plan'}
+        receipts:
+          type: array
+          items:
+            type: object
+            required: [target, state]
+            properties:
+              target: {type: string}
+              state: {type: string, enum: [PENDING, UNKNOWN, VERIFIED, NOT_APPLIED]}
+    OperationState:
+      type: string
+      enum: [QUEUED, APPLYING, RECONCILING, SUCCEEDED, FAILED]

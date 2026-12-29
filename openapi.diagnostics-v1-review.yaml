@@ -1,0 +1,587 @@
+openapi: 3.1.0
+info:
+  title: 跨域排障：各权威域/入口独立查询契约
+  version: 1.2-recovery-review
+  description: 设计评审；所有路径为目标，不代表有服务实现；留存、SLA、外部权威适配待负责人确认。
+servers:
+- url: /internal/v1
+security:
+- diagnosticBearer: []
+components:
+  securitySchemes:
+    diagnosticBearer:
+      type: http
+      scheme: bearer
+      description: 独立运维受众，受限服务+具名值班身份/工单授权，不能以业务或审计权限替代
+  schemas:
+    CorrelationRef:
+      type: object
+      properties:
+        kind: &id003
+          type: string
+          enum:
+          - REQUEST
+          - TASK
+          - OPERATION
+          - ATTEMPT
+          - CLAIM
+          - INVOCATION
+          - RESERVATION
+          - RECEIPT
+          - LEDGER
+          - AUDIT_EVENT
+          - AUDIT_CHAIN
+          - PROVIDER_REF
+        id: &id001
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        owner: *id001
+      required:
+      - kind
+      - id
+      - owner
+      additionalProperties: false
+    DiagnosticFact:
+      type: object
+      properties:
+        fact_id: *id001
+        source: *id001
+        request_id: *id001
+        environment_ref: *id001
+        occurred_at: &id004
+          type: string
+          format: date-time
+        stage: *id001
+        outcome:
+          type: string
+          enum:
+          - ACCEPTED
+          - REJECTED
+          - OBSERVED
+          - SUCCEEDED
+          - FAILED
+          - UNKNOWN
+        error_code:
+          anyOf:
+          - type: integer
+            enum:
+            - 400001
+            - 400002
+            - 400003
+            - 401001
+            - 401002
+            - 403001
+            - 404001
+            - 409001
+            - 409002
+            - 429003
+            - 429004
+            - 500001
+            - 502001
+            - 503001
+            - 503002
+            - 503003
+            - 503004
+            - 504001
+            - 404002
+            - 412001
+            - 429001
+            - 429002
+            - 500002
+          - &id002
+            type: 'null'
+        technical_trace_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{32}$
+          - *id002
+        refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrelationRef'
+          maxItems: 32
+      required:
+      - fact_id
+      - source
+      - request_id
+      - environment_ref
+      - occurred_at
+      - stage
+      - outcome
+      - error_code
+      - technical_trace_id
+      - refs
+      additionalProperties: false
+    DiagnosticPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiagnosticFact'
+          maxItems: 100
+        next_cursor:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - *id002
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+paths:
+  /diagnostic-links:
+    get:
+      operationId: listDiagnosticLinks
+      description: 仅受限值班/排障角色，工单授权及服务环境/对象范围；不允许员工令牌/全局BFF扫库。请求只接受精确request_id或一对ref_kind/ref_id，时间限制31天；每个责任域在自身受控运维入口查询本域持久关联或最小入口事实，按(occurred_at,fact_id)稳定排序与游标分页，每页重新验权；隐匿记录与未知ID均空列表，无total。引用泄露也需独立授权；后续逐域按ref查询并独立验权，不使用任意地址。权限不可用503002，域源不可用503003/504001，严禁空表替代错误。技术Trace缺失为null，查证由权威业务记录完成；只可返回第三方已授权非敏感关联引用。查询自身访问审计另记，不递归生成排障索引。
+      security:
+      - diagnosticBearer: []
+      parameters:
+      - name: X-Request-ID
+        in: header
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        description: 可信同步上游透传；新入口重新生成
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 仅可信上游接续；否则重建
+      - name: tracestate
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 仅随可信父链
+      - name: X-Task-Delegation
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 代员工或任务条件必填；验证当前受众、范围及执行纪元
+      - name: request_id
+        in: query
+        required: false
+        schema: *id001
+        description: 与ref_kind/ref_id二选一
+      - name: ref_kind
+        in: query
+        required: false
+        schema: *id003
+        description: 与ref_id同时提供
+      - name: ref_id
+        in: query
+        required: false
+        schema: *id001
+        description: 精确匹配权威本域关联
+      - name: from
+        in: query
+        required: true
+        schema: *id004
+        description: UTC左闭
+      - name: to
+        in: query
+        required: true
+        schema: *id004
+        description: UTC右开；最多31天
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+        description: 范围/条件/水位绑定
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        description: 单页上限
+      x-permission-action: diagnostic.links.read
+      x-deadline-ms-proposed: 10000
+      x-body-max-bytes-proposed: 65536
+      responses:
+        '200':
+          description: 持久受理/当前权威事实，不表示外部调用成功
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/DiagnosticPage'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  items:
+                  - fact_id: fact_001
+                    source: metering
+                    request_id: req_timeout_001
+                    environment_ref: test
+                    occurred_at: '2026-12-20T04:02:00Z'
+                    stage: usage.reconcile
+                    outcome: UNKNOWN
+                    error_code: null
+                    technical_trace_id: null
+                    refs:
+                    - kind: INVOCATION
+                      id: invocation_id_001
+                      owner: metering
+                    - kind: RESERVATION
+                      id: reservation_001
+                      owner: metering
+                    - kind: TASK
+                      id: task_001
+                      owner: task-coordinator
+                  next_cursor: null
+        '400':
+          description: 400001 请求结构不合法；400002 缺少必填字段或请求头；400003 参数不合法
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺少必填字段或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数不合法
+                    data: null
+        '401':
+          description: 401001 凭据缺失或无效；401002 凭据已过期
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: '^Bearer(?: .+)?$'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已过期
+                    data: null
+        '403':
+          description: 403001 动作或范围权限不足
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 动作或范围权限不足
+                    data: null
+        '404':
+          description: 404001 对象不存在或不可见
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '500':
+          description: 500001 内部异常
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 内部异常
+                    data: null
+        '503':
+          description: 503001 所需数据库不可用；503002 授权依赖不可用；503003 其他必要依赖不可用；503004 容量不足
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '503001':
+                  value:
+                    code: 503001
+                    message: 所需数据库不可用
+                    data: null
+                '503002':
+                  value:
+                    code: 503002
+                    message: 授权依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 其他必要依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 容量不足
+                    data: null
+        '504':
+          description: 504001 等待上游超时
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                  data: *id002
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+x-retention-policy-proposed:
+  status: PROPOSED_OWNER_CONFIRMATION
+  idempotency_min_days: 7
+  diagnostic_links_min_days: 90
+  minimal_ingress_facts_min_days: 90
+  technical_logs_min_days: 30
+  sampled_trace_min_days: 7
+  audit_events_min_days: 365
+  terminal_usage_receipts_and_ledger_min_days: 365
+  terminal_business_lookup_min_days: 90
+  start: from durable acceptance for replay; terminal confirmation for business facts;
+    event occurrence for diagnostic/audit facts
+  unresolved: retain until terminal confirmation plus applicable minimum; legal hold
+    or evidence dependency extends retention
+  expiry: no inference from absent records; no automatic replay or new key after unknown/expired
+    recovery window; delete only after reference/hold checks; never promise legal
+    sufficiency
+x-http-policy: HEAD/204/304无正文；路径匹配但方法不支持405，无正文，Allow+X-Request-ID+Cache-Control。未知路由404001。

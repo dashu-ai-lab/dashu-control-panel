@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: Control plane Web management target
+  version: 1.0.0-review
+  description: >-
+    Web API 补充协议 §2.2–2.4。仅新增管理准入操作；共享业务操作沿正式控制面协议编号，
+    不复制桌面请求和回执 Schema。浏览器仅 Cookie，写操作须精确 Origin 与当前 CSRF。
+    当前族及代次在线验真，业务请求检查准入、动作、权威对象及用途。
+    405 为全局无正文路由行为，含 Allow、X-Request-ID、Cache-Control: no-store。
+x-web-route-registry:
+  status: review-not-deployment-config
+  authentication: Cookie only; no Authorization; gateway and BFF default deny
+  resource-kind: SKILL
+  approval-purpose: PUBLISH
+  approval-object: 权威 SKILL 发布绑定及锁定计划；无自动启动或恢复执行
+  publication-read: SKILL binding and PUBLISH operation only
+  publication-status-evidence:
+    historical: '73'
+    current-binding: '63'
+    rule: 历史成功不能替代当前绑定与入口生效证据。
+  page-context:
+    header: X-Web-Context
+    schema: {$ref: '#/components/schemas/WebContext'}
+    required-for: 已启用的受保护业务路由（含 READ），仅首次 getAdminAccess 可不带；公开 01 不使用。
+    optional-only-for: 全新管理壳首次 getAdminAccess 入壳；其余请求必填
+    required-for-operations: ['43', '44', '45', '49', '50', '51', '52', '53', '61', '63', '72', '73', '76', '77', '77A', '78']
+    missing-required-code: 400002
+    malformed-or-duplicate-code: 400003
+    mismatch: {http: 409, code: 409003}
+    binding: 原页面上下文交 Identity 核验；失败不返回新上下文，不签发其他会话族的委托。
+  rows:
+    - {batch: M0, operation: '01', method: GET, path: /api/v2/environment, action: anonymous, mode: READ}
+    - batch: M0
+      operation: getAdminAccess
+      method: GET
+      path: /api/v2/admin/access
+      mode: READ
+      downstream:
+        required: [adminAccessCheck]
+        when-business-routes-enabled: [adminPageProjection]
+    - {batch: M1-A, operation: '43', method: GET, path: /api/v2/resources, action: resource.list, mode: READ}
+    - {batch: M1-A, operation: '44', method: POST, path: /api/v2/resources, action: resource.create, mode: WRITE}
+    - {batch: M1-A, operation: '45', method: GET, path: '/api/v2/resources/{resource_id}', action: resource.read, mode: READ}
+    - {batch: M1-A, operation: '49', method: GET, path: '/api/v2/resources/{resource_id}/versions', action: resource.version.list, mode: READ}
+    - {batch: M1-A, operation: '50', method: POST, path: '/api/v2/resources/{resource_id}/versions', action: resource.version.create, mode: WRITE}
+    - {batch: M1-A, operation: '51', method: GET, path: '/api/v2/resources/{resource_id}/versions/{version_id}', action: resource.version.read, mode: READ}
+    - {batch: M1-A, operation: '52', method: PATCH, path: '/api/v2/resources/{resource_id}/versions/{version_id}', action: resource.version.edit, mode: WRITE}
+    - {batch: M1-A, operation: '53', method: POST, path: '/api/v2/resources/{resource_id}/versions/{version_id}/submissions', action: resource.version.seal, mode: WRITE}
+    - {batch: M1-A, operation: '61', method: GET, path: /api/v2/delivery-bindings, action: binding.list, mode: READ}
+    - {batch: M1-A, operation: '63', method: GET, path: '/api/v2/delivery-bindings/{binding_id}', action: binding.read, mode: READ}
+    - {batch: M1-A, operation: '72', method: GET, path: /api/v2/operations, action: release.operation.list, mode: READ}
+    - {batch: M1-A, operation: '73', method: GET, path: '/api/v2/operations/{operation_id}', action: release.operation.read, mode: READ}
+    - {batch: M1-A, operation: '76', method: GET, path: /api/v2/approvals, action: approval.list, mode: READ}
+    - {batch: M1-A, operation: '77', method: GET, path: '/api/v2/approvals/{approval_id}', action: approval.read, mode: READ}
+    - {batch: M1-A, operation: '77A', method: GET, path: '/api/v2/approvals/{approval_id}/inputs', action: approval.read, mode: READ}
+    - {batch: M1-A, operation: '78', method: POST, path: '/api/v2/approvals/{approval_id}/decisions', action: approval.decide, mode: WRITE}
+  domain-audience:
+    resource: ['43', '44', '45', '49', '50', '51', '52', '53']
+    delivery: ['61', '63', '72', '73']
+    approval: ['76', '77', '77A', '78']
+  internal-delegation-rows:
+    - {id: adminAccessCheck, method: POST, path: /internal/v1/authorization/check, audience: authorization, action: authorization.check, mode: READ, allowed-object: ADMIN_CONSOLE, allowed-check-action: admin.access}
+    - {id: adminPageProjection, method: POST, path: /internal/v1/authorization/capability-projections, audience: authorization, action: authorization.capability-projections, mode: READ, allowed-scope: current-employee-environment}
+  audience-resolution: 逻辑域映射到实际登记服务身份；资源与发布可以同宿主，但只能接受各自登记动作，不使用通用受众。准入直接引用内部登记，不从被检查动作推导委托；Web 不开放桌面 02。
+  constraints: 77A 保留原字段范围权限；所有列表在权威域授权及用途过滤后分页；不允许任何业务执行副作用；M1-B 和 M2 默认关闭。
+paths:
+  /api/v2/admin/access:
+    get:
+      operationId: getAdminAccess
+      description: >-
+        无 Query 和 Body。当前企业 Web 会话及 ADMIN_CONSOLE/admin.access 在线允许即准入；
+        只返回本次 Web 会话验真的员工 ID 和可见页面键。M0 返回空 pages，不调用能力投影。
+        有开放业务路由时检查与投影必须同版本；版本不对浏览器返回，依赖未知返回 503002。
+        页面及动作仅用于 UI 显隐，不授对象权限。
+      security: [{browserAssociation: []}]
+      parameters:
+        - name: X-Web-Context
+          in: header
+          required: false
+          schema: {$ref: '#/components/schemas/WebContext'}
+          description: 仅全新管理壳首次入壳可省略；已绑定页面须带原值，缺失 400002、重复或格式错误 400003、不匹配 409003，不返回新上下文或 CSRF。
+      responses:
+        '200':
+          description: 已获准进入管理壳
+          headers:
+            <<: &headers
+              X-Request-ID: {required: true, schema: {type: string}}
+              Cache-Control: {required: true, schema: {type: string, const: no-store}}
+            X-Web-Context:
+              required: true
+              schema: {$ref: '#/components/schemas/WebContext'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminAccessResponse'}
+              examples:
+                m0:
+                  value: {code: 0, message: success, data: {employee_id: employee_12, pages: []}}
+                m1:
+                  value: {code: 0, message: success, data: {employee_id: employee_12, pages: [approvals]}}
+        '400': &failure
+          description: 实际状态对应登记错误码，Cookie 分支无 Bearer 挑战
+          headers: *headers
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Failure'}
+        '401': *failure
+        '403': *failure
+        '409':
+          description: 页面上下文不匹配，409003；无新上下文或 Cookie
+          headers: *headers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Failure'}
+                  - properties: {code: {const: 409003}}
+              example: {code: 409003, message: 页面会话上下文已变更, data: null}
+        '429': *failure
+        '500': *failure
+        '502': *failure
+        '503': *failure
+        '504': *failure
+components:
+  securitySchemes:
+    browserAssociation:
+      type: apiKey
+      in: cookie
+      name: __Host-dashu_web_browser
+      description: 关联不是登录凭证；须同时提交有效当前族 Cookie，按 Identity Web 目标线规在线选择。
+  schemas:
+    WebContext:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: 由 Identity 生成；非凭证，同族轮换不变，不写日志。
+    AdminAccessResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: integer, const: 0}
+        message: {type: string, const: success}
+        data:
+          type: object
+          additionalProperties: false
+          required: [employee_id, pages]
+          properties:
+            employee_id: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$'}
+            pages:
+              type: array
+              uniqueItems: true
+              maxItems: 100
+              items: {type: string, enum: [overview, resources, approvals, releases, authorization, directory]}
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: integer, minimum: 1}
+        message: {type: string}
+        data: {type: 'null'}
