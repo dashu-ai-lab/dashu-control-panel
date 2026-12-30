@@ -3,31 +3,44 @@ package resource
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"dashu-control-plane/internal/platform/specconst"
 )
 
+// 领域哨兵一律携带已登记六位码与可安全展示描述，不返回裸文案错误。
+// 各哨兵仍是独立指针，层间可继续用 errors.Is 判定并保留可诊断原因链。
 var (
-	ErrInvalid     = errors.New("invalid input")
-	ErrForbidden   = errors.New("forbidden")
-	ErrNotFound    = errors.New("not found")
-	ErrConflict    = errors.New("state conflict")
-	ErrStale       = errors.New("stale version")
-	ErrIdempotency = errors.New("idempotency conflict")
+	ErrInvalid     = specconst.Fail(specconst.CodeInvalidParameter, "", nil)
+	ErrForbidden   = specconst.Fail(specconst.CodeForbidden, "", nil)
+	ErrNotFound    = specconst.Fail(specconst.CodeNotFound, "", nil)
+	ErrConflict    = specconst.Fail(specconst.CodeStateConflict, "", nil)
+	ErrStale       = specconst.Fail(specconst.CodeStateConflict, "", nil)
+	ErrIdempotency = specconst.Fail(specconst.CodeIdempotencyConflict, "", nil)
 
-	// Infrastructure adapters return a classified cause only after identifying
-	// the dependency or upstream failure. Raw errors are not dependency evidence.
-	ErrDependencyUnavailable    = errors.New("required dependency unavailable")
-	ErrDatabaseUnavailable      = errors.New("database unavailable")
-	ErrAuthorizationUnavailable = errors.New("authorization dependency unavailable")
-	ErrMissingCredential        = errors.New("bearer credential missing")
-	ErrInvalidCredential        = errors.New("bearer credential rejected")
-	ErrExpiredCredential        = errors.New("bearer credential confirmed expired")
-	ErrUpstreamInvalidResponse  = errors.New("invalid upstream response")
-	ErrUpstreamTimeout          = errors.New("upstream response timed out")
+	// 适配器只在确认依赖或上游事实后返回已分类原因；裸错误不构成依赖证据。
+	ErrDependencyUnavailable    = specconst.Fail(specconst.CodeDependencyUnavailable, "", nil)
+	ErrDatabaseUnavailable      = specconst.Fail(specconst.CodeRequiredDatabaseDown, "", nil)
+	ErrAuthorizationUnavailable = specconst.Fail(specconst.CodeAuthorizationDown, "", nil)
+	ErrCapacityExhausted        = specconst.Fail(specconst.CodeCapacityExhausted, "", nil)
+	ErrMissingCredential        = specconst.Fail(specconst.CodeUnauthenticated, "", nil)
+	ErrInvalidCredential        = specconst.Fail(specconst.CodeUnauthenticated, "", nil)
+	ErrExpiredCredential        = specconst.Fail(specconst.CodeExpiredCredential, "", nil)
+	ErrUpstreamInvalidResponse  = specconst.Fail(specconst.CodeUpstreamInvalidResponse, "", nil)
+	ErrUpstreamTimeout          = specconst.Fail(specconst.CodeUpstreamTimeout, "", nil)
+)
+
+// 技能、工具与标识长度上界集中登记，避免业务魔幻数字散落。
+const (
+	maxSkillNameLength        = 64
+	maxSkillDescriptionLength = 300
+	maxSkillBodyBytes         = 48 * 1024
+	maxReadOnlyTools          = 64
+	maxIdentityKeyLength      = 128
+	maxIdentityNameLength     = 256
 )
 
 type Scope struct {
@@ -36,7 +49,7 @@ type Scope struct {
 	Team        string
 }
 
-// VerifiedPrincipal is authentication only; no business role or grant is inferred.
+// VerifiedPrincipal 只表示认证结果，不由此推断业务角色或授权结论。
 type VerifiedPrincipal struct {
 	EmployeeID     string    `json:"employee_id"`
 	TenantID       string    `json:"tenant_id"`
@@ -59,7 +72,7 @@ func (a Actor) Require(role string) error {
 func NewID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return "", err
+		return "", specconst.Wrap(specconst.CodeInternalError, err)
 	}
 	return hex.EncodeToString(b), nil
 }
@@ -97,7 +110,11 @@ var toolPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 func (s Spec) ValidateFor(kind Kind) error {
 	if kind == Skill {
-		if len(s.SkillName) > 64 || !skillPattern.MatchString(s.SkillName) || strings.TrimSpace(s.SkillDescription) == "" || len(s.SkillDescription) > 300 || strings.TrimSpace(s.SkillBody) == "" || len(s.SkillBody) > 48*1024 || s.Endpoint != "" || s.Discovery != "" || len(s.ReadOnlyTools) > 0 {
+		if len(s.SkillName) > maxSkillNameLength || !skillPattern.MatchString(s.SkillName) ||
+			strings.TrimSpace(s.SkillDescription) == "" ||
+			len(s.SkillDescription) > maxSkillDescriptionLength ||
+			strings.TrimSpace(s.SkillBody) == "" || len(s.SkillBody) > maxSkillBodyBytes ||
+			s.Endpoint != "" || s.Discovery != "" || len(s.ReadOnlyTools) > 0 {
 			return ErrInvalid
 		}
 		return nil
@@ -115,7 +132,7 @@ func (s Spec) Validate() error {
 		return ErrInvalid
 	}
 	seen := map[string]bool{}
-	if len(s.ReadOnlyTools) > 64 {
+	if len(s.ReadOnlyTools) > maxReadOnlyTools {
 		return ErrInvalid
 	}
 	for _, name := range s.ReadOnlyTools {
@@ -125,7 +142,9 @@ func (s Spec) Validate() error {
 		seen[name] = true
 	}
 	u, e := url.Parse(s.Endpoint)
-	if e != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (s.Discovery != "fixed" && s.Discovery != "nacos") {
+	if e != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		(s.Discovery != "fixed" && s.Discovery != "nacos") {
 		return ErrInvalid
 	}
 	return nil
@@ -187,7 +206,8 @@ func (v Version) Decide(stage Stage) (Version, error) {
 	return v, nil
 }
 func ValidateIdentity(key, name string) error {
-	if strings.TrimSpace(key) == "" || strings.TrimSpace(name) == "" || len(key) > 128 || len(name) > 256 {
+	if strings.TrimSpace(key) == "" || strings.TrimSpace(name) == "" ||
+		len(key) > maxIdentityKeyLength || len(name) > maxIdentityNameLength {
 		return ErrInvalid
 	}
 	return nil

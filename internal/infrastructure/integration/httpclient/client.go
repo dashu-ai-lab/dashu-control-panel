@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
 )
 
 type TokenSource interface {
@@ -38,6 +38,14 @@ type WorkflowDraftCredentialSource interface {
 }
 
 const workflowDraftAudience = "workflow-definition-management"
+
+// 传输隔离上界与重定向状态区间集中登记，避免业务魔幻数字散落在适配器代码中。
+const (
+	defaultHandshakeTimeout = 2 * time.Second
+	defaultHeaderTimeout    = 10 * time.Second
+	redirectStatusMin       = 300
+	redirectStatusMax       = 400
+)
 
 func NewManagedWorkflowDraftPorts(origin string, ca []byte, cert tls.Certificate, source WorkflowDraftCredentialSource) (target.Ports, error) {
 	u, err := url.Parse(origin)
@@ -70,9 +78,11 @@ func newWorkflowDraftPorts(origin string, hc *http.Client, source WorkflowDraftC
 }
 
 type Config struct {
-	Contract            *target.Contract
-	Routes              map[string]string
-	Audience            string
+	Contract *target.Contract
+	Routes   map[string]string
+	Audience string
+	// EnvironmentRef 只登记可信环境引用；登记后禁止把请求重发到其他环境。
+	EnvironmentRef      string
 	TokenSource         TokenSource
 	Client              *http.Client
 	MaxBodyBytes        int64
@@ -83,6 +93,7 @@ type Client struct {
 	contract            *target.Contract
 	routes              map[string]*url.URL
 	audience            string
+	environment         string
 	tokens              TokenSource
 	http                *http.Client
 	maxBody             int64
@@ -145,13 +156,48 @@ func newClient(c Config, delegations ActorCredentialSource) (*Client, error) {
 	}
 	hc := c.Client
 	if hc == nil {
-		hc = &http.Client{Timeout: c.Timeout, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, MaxIdleConns: 64, MaxIdleConnsPerHost: 16, IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 2 * time.Second, ResponseHeaderTimeout: c.Timeout}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		hc = &http.Client{Timeout: c.Timeout, Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
+			MaxIdleConns:    64, MaxIdleConnsPerHost: 16, IdleConnTimeout: 60 * time.Second,
+			TLSHandshakeTimeout: defaultHandshakeTimeout, ResponseHeaderTimeout: c.Timeout,
+		}}
 	}
-	// Copy the client so test or custom transports cannot enable redirects via client policy.
+	// 注入的传输不能被用来放开重定向、降级 TLS 或取消握手与响应头超时。
+	return &Client{contract: c.Contract, routes: routes, audience: c.Audience,
+		environment: c.EnvironmentRef,
+		tokens:      c.TokenSource, http: isolateHTTPClient(hc), maxBody: c.MaxBodyBytes,
+		timeout: c.Timeout, delegations: delegations, workflowCredentials: c.workflowCredentials}, nil
+}
+
+// isolateHTTPClient 复制注入客户端并强制 TLS 1.3、握手与响应头超时、禁止重定向。
+func isolateHTTPClient(hc *http.Client) *http.Client {
 	isolated := *hc
 	isolated.Jar = nil
 	isolated.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{contract: c.Contract, routes: routes, audience: c.Audience, tokens: c.TokenSource, http: &isolated, maxBody: c.MaxBodyBytes, timeout: c.Timeout, delegations: delegations, workflowCredentials: c.workflowCredentials}, nil
+	transport, ok := hc.Transport.(*http.Transport)
+	if hc.Transport != nil && !ok {
+		return &isolated
+	}
+	if !ok {
+		transport = &http.Transport{}
+	}
+	copied := transport.Clone()
+	cfg := transport.TLSClientConfig
+	if cfg == nil {
+		cfg = &tls.Config{}
+	} else {
+		cfg = cfg.Clone()
+	}
+	cfg.MinVersion = tls.VersionTLS13
+	copied.TLSClientConfig = cfg
+	if copied.TLSHandshakeTimeout <= 0 {
+		copied.TLSHandshakeTimeout = defaultHandshakeTimeout
+	}
+	if copied.ResponseHeaderTimeout <= 0 {
+		copied.ResponseHeaderTimeout = defaultHeaderTimeout
+	}
+	isolated.Transport = copied
+	return &isolated
 }
 func validateURL(u *url.URL) error {
 	if u.Scheme == "https" && u.Hostname() != "" {
@@ -209,6 +255,10 @@ func (c *Client) Call(ctx context.Context, actor r.Actor, name string, q target.
 	if err = c.authenticate(ctx, req, actor, name); err != nil {
 		return target.Response{}, err
 	}
+	// 下传前复验原键、原始条件头与可信环境，改写或跨环境重发按 500002 拒绝。
+	if err = c.verifyPassthrough(req, q, actor, base); err != nil {
+		return target.Response{}, err
+	}
 	return c.send(req, op, name, q)
 }
 
@@ -246,6 +296,36 @@ func (c *Client) request(ctx context.Context, method, endpoint string, q target.
 	return req, nil
 }
 
+// verifyPassthrough 复验适配器只原样下传稳定键、原始条件头与可信上下文。
+// 不缓存键或回执、不改写受众、不把请求重发到其他环境或依赖基址。
+func (c *Client) verifyPassthrough(req *http.Request, q target.Request, actor r.Actor,
+	base *url.URL) error {
+	for _, head := range []struct{ name, want string }{
+		{"Idempotency-Key", q.IdempotencyKey},
+		{"If-Match", q.IfMatch},
+		{"If-Governance-Revision", q.GovernanceRevision},
+		{"X-Request-ID", q.RequestID},
+		{"X-Control-Plane-Audience", c.audience},
+	} {
+		if len(req.Header.Values(head.name)) > 1 || req.Header.Get(head.name) != head.want {
+			return domainFault("适配器改写或去除稳定键／条件头：" + head.name)
+		}
+	}
+	if req.URL.Scheme != base.Scheme || req.URL.Host != base.Host {
+		return domainFault("适配器把请求重发到其他依赖基址")
+	}
+	if c.environment == "" {
+		return nil
+	}
+	if actor.Scope.Environment != c.environment {
+		return domainFault("可信环境与适配器登记环境不一致，不得跨环境重发")
+	}
+	if ref, ok := q.Query["environment_ref"]; ok && ref != c.environment {
+		return domainFault("环境引用与可信环境不一致，不得跨环境重发")
+	}
+	return nil
+}
+
 // authenticate exchanges only verified employee scope for downstream credentials.
 func (c *Client) authenticate(ctx context.Context, req *http.Request, actor r.Actor, operation string) error {
 	var token string
@@ -281,16 +361,26 @@ func (c *Client) authenticate(ctx context.Context, req *http.Request, actor r.Ac
 	return nil
 }
 
+// transportFault 把握手、响应头与请求截止统一按上游超时处理，其余按依赖不可用收敛。
+func transportFault(e error) error {
+	var netErr net.Error
+	if errors.Is(e, context.DeadlineExceeded) || errors.As(e, &netErr) && netErr.Timeout() {
+		return r.ErrUpstreamTimeout
+	}
+	return r.ErrDependencyUnavailable
+}
+
 // send validates the upstream status, envelope and receipt before returning data.
 func (c *Client) send(req *http.Request, op target.Operation, name string, q target.Request) (target.Response, error) {
 	resp, e := c.http.Do(req)
 	if e != nil {
-		if errors.Is(e, context.DeadlineExceeded) {
-			return target.Response{}, r.ErrUpstreamTimeout
-		}
-		return target.Response{}, r.ErrDependencyUnavailable
+		return target.Response{}, transportFault(e)
 	}
 	defer resp.Body.Close()
+	// 3xx 一律按坏响应收敛：不跟随重定向、不采纳 Location 或重定向正文。
+	if resp.StatusCode >= redirectStatusMin && resp.StatusCode < redirectStatusMax {
+		return target.Response{}, r.ErrUpstreamInvalidResponse
+	}
 	raw, e := io.ReadAll(io.LimitReader(resp.Body, c.maxBody+1))
 	// 响应头不能证明已取得完整回执；读取正文超时仍按上游截止处理，不采纳部分数据。
 	if errors.Is(e, context.DeadlineExceeded) {

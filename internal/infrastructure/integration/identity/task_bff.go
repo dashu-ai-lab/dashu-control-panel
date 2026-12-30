@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
 )
 
 const taskAudience = "taskBff"

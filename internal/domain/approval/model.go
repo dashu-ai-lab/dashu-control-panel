@@ -1,7 +1,7 @@
 package approval
 
 import (
-	"control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/domain/resource"
 	"time"
 )
 

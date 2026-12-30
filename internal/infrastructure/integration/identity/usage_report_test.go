@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	r "control-plane-api/internal/domain/resource"
+	r "dashu-control-plane/internal/domain/resource"
 )
 
 func TestUsageReportCredentialSource(t *testing.T) {

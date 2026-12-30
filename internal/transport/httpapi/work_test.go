@@ -8,14 +8,14 @@ import (
 	"sync"
 	"testing"
 
-	w "control-plane-api/internal/application/work"
-	r "control-plane-api/internal/domain/resource"
-	"control-plane-api/internal/infrastructure/integration/demo"
-	"control-plane-api/internal/transport/httpapi"
+	w "dashu-control-plane/internal/application/work"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/infrastructure/integration/demo"
+	"dashu-control-plane/internal/transport/httpapi"
 )
 
 func TestWorkflowHTTPVersionAndResourceOwnerApproval(t *testing.T) {
-	for _, version := range []string{"v1", "v2"} {
+	for _, version := range []string{"v2"} {
 		t.Run(version, func(t *testing.T) { testWorkHTTP(t, version) })
 	}
 }
@@ -42,22 +42,11 @@ func testWorkHTTP(t *testing.T, version string) {
 		if res.Code != status {
 			t.Fatalf("%s %s: got %d want %d %s", method, path, res.Code, status, res.Body.String())
 		}
-		if version == "v2" {
-			checkV2(t, res, out)
-			return
-		}
-		if out != nil {
-			if e := json.Unmarshal(res.Body.Bytes(), out); e != nil {
-				t.Fatal(e)
-			}
-		}
+		checkV2(t, res, out)
 	}
 	decodeResponse := func(rec *httptest.ResponseRecorder, out any) error {
-		if version == "v2" {
-			checkV2(t, rec, out)
-			return nil
-		}
-		return json.Unmarshal(rec.Body.Bytes(), out)
+		checkV2(t, rec, out)
+		return nil
 	}
 	get, post := http.MethodGet, http.MethodPost
 	base := "/api/" + version
@@ -82,9 +71,6 @@ func testWorkHTTP(t *testing.T, version string) {
 	call(get, base+"/task-materials", "employee", "", "", 200, nil)
 	call(get, base+"/workflow-templates", "employee", "", "", 200, nil)
 	call(get, base+"/artifacts/unknown", "employee", "", "", 404, nil)
-	if version == "v1" {
-		call(post, base+"/tasks/unknown/continuations", "employee", "unknown", `{"instruction":"整理","material_ref":"demo-material-1"}`, 404, nil)
-	}
 	var link w.WorkspaceLink
 	call(get, base+"/workspace-links?kind=DIFY_STUDIO", "employee", "", "", 403, nil)
 	call(get, base+"/workspace-links?kind=DIFY_STUDIO", "tech", "", "", 403, nil)

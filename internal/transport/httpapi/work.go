@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	w "control-plane-api/internal/application/work"
-	r "control-plane-api/internal/domain/resource"
+	w "dashu-control-plane/internal/application/work"
+	r "dashu-control-plane/internal/domain/resource"
 	"errors"
 	"net/http"
 	"net/url"
@@ -213,11 +213,7 @@ func taskEvents(tasks w.Tasks) action {
 
 // Register explicit business routes; no arbitrary URL or downstream proxy.
 func registerWork(add func(string, action), s w.Services) {
-	add("GET /api/v1/environment", func(out http.ResponseWriter, _ *http.Request, a r.Actor) error {
-		write(out, 200, map[string]string{"environment_ref": a.Scope.Environment, "mode": "local-mock", "contract_version": "dev-v1"})
-		return nil
-	})
-	add("GET /api/v1/workspace-links", read(func(q *http.Request, a r.Actor) (w.WorkspaceLink, error) {
+	add("GET /api/v2/workspace-links", read(func(q *http.Request, a r.Actor) (w.WorkspaceLink, error) {
 		if e := a.Require("owner"); e != nil {
 			return w.WorkspaceLink{}, e
 		}
@@ -234,54 +230,53 @@ func registerWork(add func(string, action), s w.Services) {
 		}
 		return link, nil
 	}))
-	add("GET /api/v1/task-materials", read(func(q *http.Request, a r.Actor) ([]w.Material, error) { return s.Tasks.Materials(q.Context(), a) }))
-	add("GET /api/v1/tasks", read(func(q *http.Request, a r.Actor) ([]w.Task, error) { return s.Tasks.ListTasks(q.Context(), a) }))
-	add("GET /api/v1/tasks/{id}", read(func(q *http.Request, a r.Actor) (w.Task, error) {
-		return s.Tasks.GetTask(q.Context(), a, q.PathValue("id"))
+	add("GET /api/v2/task-materials", read(func(q *http.Request, a r.Actor) ([]w.Material,
+		error) {
+		return s.Tasks.Materials(q.Context(), a)
 	}))
-	add("POST /api/v1/task-drafts/preview", withBody(200, false, func(q *http.Request, a r.Actor, _ string, in w.TaskInput) (w.TaskPreview, error) {
-		if missing(in.Instruction, in.MaterialRef) {
-			return w.TaskPreview{}, errMissingParameter
-		}
-		return s.Tasks.PreviewTask(q.Context(), a, in)
+	add("GET /api/v2/tasks", read(func(q *http.Request, a r.Actor) ([]w.Task,
+		error) {
+		return s.Tasks.ListTasks(q.Context(), a)
 	}))
-	add("POST /api/v1/tasks", command(202, func(q *http.Request, a r.Actor, key string, in w.TaskInput) (w.Task, error) {
-		if missing(in.Instruction, in.MaterialRef) {
-			return w.Task{}, errMissingParameter
-		}
-		return s.Tasks.StartTask(q.Context(), a, key, in)
-	}))
-	add("POST /api/v1/tasks/{id}/cancellations", command(200, func(q *http.Request, a r.Actor, key string, _ struct{}) (w.Task, error) {
+	add("POST /api/v2/tasks/{id}/cancellations", command(http.StatusOK, func(q *http.Request, a r.Actor,
+		key string, _ struct{}) (w.Task, error) {
 		return s.Tasks.CancelTask(q.Context(), a, q.PathValue("id"), key)
 	}))
-	add("POST /api/v1/tasks/{id}/continuations", command(202, func(q *http.Request, a r.Actor, key string, in w.TaskInput) (w.Task, error) {
-		return s.Tasks.ContinueTask(q.Context(), a, q.PathValue("id"), key, in)
-	}))
-	add("GET /api/v1/artifacts/{id}", read(func(q *http.Request, a r.Actor) (w.Artifact, error) {
+	add("GET /api/v2/artifacts/{id}", read(func(q *http.Request, a r.Actor) (w.Artifact, error) {
 		return s.Tasks.GetArtifact(q.Context(), a, q.PathValue("id"))
 	}))
-	add("GET /api/v1/workflow-templates", read(func(q *http.Request, a r.Actor) ([]w.Template, error) {
+	add("GET /api/v2/workflow-templates", read(func(q *http.Request, a r.Actor) ([]w.Template, error) {
 		return s.Templates.ListTemplates(q.Context(), a)
 	}))
-	add("POST /api/v1/workflow-templates/recommendations", withBody(200, false, func(q *http.Request, a r.Actor, _ string, in struct {
-		Intent string `json:"intent"`
-	}) ([]w.Template, error) {
-		return s.Templates.Recommend(q.Context(), a, in.Intent)
+	add("POST /api/v2/workflow-templates/recommendations", withBody(http.StatusOK, false,
+		func(q *http.Request, a r.Actor, _ string, in struct {
+			Intent string `json:"intent"`
+		}) ([]w.Template, error) {
+			return s.Templates.Recommend(q.Context(), a, in.Intent)
+		}))
+	add("GET /api/v2/workflow-instances", read(func(q *http.Request, a r.Actor) ([]w.Flow,
+		error) {
+		return s.Workflows.ListFlows(q.Context(), a)
 	}))
-	add("GET /api/v1/workflow-instances", read(func(q *http.Request, a r.Actor) ([]w.Flow, error) { return s.Workflows.ListFlows(q.Context(), a) }))
-	add("GET /api/v1/workflow-instances/{id}", read(func(q *http.Request, a r.Actor) (w.Flow, error) {
+	add("GET /api/v2/workflow-instances/{id}", read(func(q *http.Request, a r.Actor) (w.Flow, error) {
 		return s.Workflows.GetFlow(q.Context(), a, q.PathValue("id"))
 	}))
-	add("POST /api/v1/workflow-instances", command(201, func(q *http.Request, a r.Actor, key string, in w.FlowInput) (w.Flow, error) {
+	add("POST /api/v2/workflow-instances", command(http.StatusCreated, func(q *http.Request, a r.Actor,
+		key string, in w.FlowInput) (w.Flow, error) {
 		return s.Workflows.StartFlow(q.Context(), a, key, in)
 	}))
-	add("POST /api/v1/workflow-instances/{id}/resubmissions", command(200, func(q *http.Request, a r.Actor, key string, in w.ResubmitInput) (w.Flow, error) {
+	add("POST /api/v2/workflow-instances/{id}/resubmissions", command(http.StatusOK, func(q *http.Request,
+		a r.Actor, key string, in w.ResubmitInput) (w.Flow, error) {
 		return s.Workflows.Resubmit(q.Context(), a, q.PathValue("id"), key, in)
 	}))
-	add("POST /api/v1/workflow-instances/{id}/dispatch-reconciliations", command(200, func(q *http.Request, a r.Actor, key string, in struct {
-		OperationID string `json:"operation_id"`
-	}) (w.Flow, error) {
-		return s.Workflows.ReconcileDispatch(q.Context(), a, q.PathValue("id"), in.OperationID, key)
+	add("POST /api/v2/workflow-instances/{id}/dispatch-reconciliations", command(http.StatusOK,
+		func(q *http.Request, a r.Actor, key string, in struct {
+			OperationID string `json:"operation_id"`
+		}) (w.Flow, error) {
+			return s.Workflows.ReconcileDispatch(q.Context(), a, q.PathValue("id"), in.OperationID, key)
+		}))
+	add("GET /api/v2/todos", read(func(q *http.Request, a r.Actor) ([]w.Todo,
+		error) {
+		return s.Reviews.ListTodos(q.Context(), a)
 	}))
-	add("GET /api/v1/todos", read(func(q *http.Request, a r.Actor) ([]w.Todo, error) { return s.Reviews.ListTodos(q.Context(), a) }))
 }

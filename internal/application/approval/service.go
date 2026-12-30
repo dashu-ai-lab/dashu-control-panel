@@ -2,9 +2,9 @@ package approval
 
 import (
 	"context"
-	"control-plane-api/internal/application/command"
-	d "control-plane-api/internal/domain/approval"
-	r "control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/application/command"
+	d "dashu-control-plane/internal/domain/approval"
+	r "dashu-control-plane/internal/domain/resource"
 	"time"
 )
 

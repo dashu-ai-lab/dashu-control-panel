@@ -3,8 +3,8 @@ package command
 
 import (
 	"context"
-	"control-plane-api/internal/domain/resource"
 	"crypto/sha256"
+	"dashu-control-plane/internal/domain/resource"
 	"encoding/hex"
 	"encoding/json"
 	"strings"

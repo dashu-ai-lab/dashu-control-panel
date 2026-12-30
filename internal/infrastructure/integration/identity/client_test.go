@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"control-plane-api/internal/infrastructure/integration/httpclient"
-	"control-plane-api/internal/transport/httpapi"
+	"dashu-control-plane/internal/infrastructure/integration/httpclient"
+	"dashu-control-plane/internal/transport/httpapi"
 )
 
 func TestIdentityPilotOnline(t *testing.T) {

@@ -1,18 +1,23 @@
 package httpapi
 
 import (
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
-	"control-plane-api/internal/infrastructure/integration/demo"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/infrastructure/integration/demo"
+	"dashu-control-plane/internal/platform/specconst"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// 分页列表数量与生成目录同源复验，避免用单个接口代表全量列表语义。
+const listOperationCount = 30
 
 type targetExample struct {
 	Name     string
@@ -1070,5 +1075,590 @@ func TestTargetRejectsUnboundAndMalformed(t *testing.T) {
 		if w.Code != c.code {
 			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
+	}
+}
+
+// 30 项列表接口共用默认 50／1–100 的 limit 与不透明游标响应契约。
+func TestListOperationsDeclarePaginationContract(t *testing.T) {
+	c, _ := targetExamples(t)
+	count := 0
+	for _, op := range c.Operations {
+		var limit, cursor *target.Schema
+		for _, p := range op.Parameters {
+			if p.In != "query" {
+				continue
+			}
+			switch p.Name {
+			case "limit":
+				limit = p.Schema
+			case "cursor":
+				cursor = p.Schema
+			}
+		}
+		if limit == nil {
+			continue
+		}
+		count++
+		t.Run(op.Name, func(t *testing.T) {
+			if cursor == nil || limit.Default != float64(50) ||
+				limit.Minimum == nil || *limit.Minimum != 1 ||
+				limit.Maximum == nil || *limit.Maximum != 100 ||
+				cursor.MaxLength == nil || *cursor.MaxLength != 2048 {
+				t.Fatal("分页参数口径与 CPR-01 不符", op.Name)
+			}
+			name := strings.TrimPrefix(op.Response.Ref, "#/components/schemas/")
+			s := c.Schemas[name]
+			if s == nil || s.Properties["items"] == nil || s.Properties["next_cursor"] == nil ||
+				!slices.Contains(s.Required, "items") || !slices.Contains(s.Required, "next_cursor") {
+				t.Fatal("列表响应缺少 data.items／next_cursor", op.Name)
+			}
+		})
+	}
+	if count != listOperationCount {
+		t.Fatal("分页列表操作数量与契约不符", count)
+	}
+}
+
+// 非法分页参数按 400003 拒绝，不回落默认页或扩大可见范围。
+func TestListPaginationRejectsInvalidParameters(t *testing.T) {
+	h := demoHandler(t, false)
+	for _, tc := range []struct{ name, path string }{
+		{"limit 为零", "/roles?limit=0"},
+		{"limit 超过上限", "/roles?limit=101"},
+		{"超长游标", "/roles?cursor=" + strings.Repeat("a", 2049)},
+		{"不支持分页的读取", "/roles/demo-role?cursor=abc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := demoCall(t, h, http.MethodGet, tc.path, "owner", "", nil, nil,
+				specconst.StatusOf(specconst.CodeInvalidParameter))
+			if out["code"] != float64(specconst.CodeInvalidParameter) || out["data"] != nil {
+				t.Fatal("非法分页参数未被登记码拒绝", out)
+			}
+		})
+	}
+}
+
+// 列表按稳定 ID 升序翻页，末页 next_cursor 为 null 且公共响应头齐全。
+func TestListPaginationStableOrderAndLastPage(t *testing.T) {
+	h := demoHandler(t, false)
+	for i, name := range []string{"游标角色甲", "游标角色乙", "游标角色丙"} {
+		demoCall(t, h, http.MethodPost, "/roles", "owner", fmt.Sprintf("page-%d", i),
+			O{"name": name, "actions": []any{"task.read"}}, nil, 201)
+	}
+	seen := []string{}
+	cursor := ""
+	for page := 0; page < 5; page++ {
+		path := "/roles?limit=1"
+		if cursor != "" {
+			path += "&cursor=" + url.QueryEscape(cursor)
+		}
+		out, head := demoCall(t, h, http.MethodGet, path, "owner", "", nil, nil, 200)
+		if head.Get(specconst.HeaderRequestID) == "" ||
+			head.Get(specconst.HeaderCacheControl) != specconst.CacheNoStore {
+			t.Fatal("列表缺少公共响应头", head)
+		}
+		items, _ := data(out)["items"].([]any)
+		if len(items) > 1 {
+			t.Fatal("limit 未生效", out)
+		}
+		for _, item := range items {
+			seen = append(seen, item.(O)["id"].(string))
+		}
+		next, _ := data(out)["next_cursor"].(string)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	for i, value := range seen {
+		if i > 0 && value <= seen[i-1] {
+			t.Fatal("稳定 ID 未升序或重复", seen)
+		}
+	}
+	if len(seen) != 3 || cursor == "" {
+		t.Fatal("翻页未覆盖全部对象或缺少中间页", seen)
+	}
+}
+
+// 事件成功翻页只传 cursor，末页后只传排他的 after_sequence。
+func TestEventPageRejectsConflictingPagination(t *testing.T) {
+	h := demoHandler(t, false)
+	for _, query := range []string{
+		"?cursor=abc&after_sequence=1", "?after_sequence=1&cursor=abc",
+	} {
+		t.Run(query, func(t *testing.T) {
+			out, _ := demoCall(t, h, http.MethodGet, "/tasks/task_001/events"+query,
+				"employee", "", nil, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+			if out["code"] != float64(specconst.CodeInvalidParameter) {
+				t.Fatal("游标与序号下界同传未被拒绝", out)
+			}
+		})
+	}
+}
+
+// 事件按 sequence 升序且以任务快照的 snapshot_sequence 为续读下界。
+func TestEventSequenceAndSnapshotSequenceResume(t *testing.T) {
+	h := demoHandler(t, false)
+	list, _ := demoCall(t, h, http.MethodGet, "/tasks", "employee", "", nil, nil, 200)
+	items, _ := data(list)["items"].([]any)
+	if len(items) != 1 {
+		t.Fatal("夹具任务数量不符", list)
+	}
+	tid := items[0].(O)["id"].(string)
+	task, _ := demoCall(t, h, http.MethodGet, "/tasks/"+tid, "employee", "", nil, nil, 200)
+	snapshot := data(task)["snapshot_sequence"].(float64)
+	page, _ := demoCall(t, h, http.MethodGet, "/tasks/"+tid+"/events",
+		"employee", "", nil, nil, 200)
+	events, _ := data(page)["items"].([]any)
+	if len(events) == 0 || data(page)["next_cursor"] != nil {
+		t.Fatal("事件首页或末页游标不符", page)
+	}
+	previous := float64(0)
+	for _, item := range events {
+		event := item.(O)
+		seq := event["sequence"].(float64)
+		if seq <= previous || seq > snapshot || event["task_id"] != tid {
+			t.Fatal("事件序号未升序或越过快照下界", events)
+		}
+		previous = seq
+	}
+	resumed, _ := demoCall(t, h, http.MethodGet,
+		"/tasks/"+tid+"/events?after_sequence="+fmt.Sprintf("%.0f", previous),
+		"employee", "", nil, nil, 200)
+	rest, _ := data(resumed)["items"].([]any)
+	if len(rest) != 0 || data(resumed)["next_cursor"] != nil {
+		t.Fatal("排他序号下界返回了历史事件", resumed)
+	}
+}
+
+// 生成同一任务的两个连续事件，用于复验游标失效后的快照续读。
+func eventTaskFixture(t *testing.T, h http.Handler) string {
+	t.Helper()
+	input := taskInput()
+	preview, _ := demoCall(t, h, http.MethodPost, "/task-drafts/preview", "employee", "",
+		O{"input": input}, nil, 200)
+	submission := O{"submission": O{"input": input,
+		"preview_digest": data(preview)["preview_digest"]}}
+	accepted, _ := demoCall(t, h, http.MethodPost, "/tasks", "employee", "event-flow",
+		submission, nil, 202)
+	tid := data(accepted)["task_id"].(string)
+	task, _ := demoCall(t, h, http.MethodGet, "/tasks/"+tid, "employee", "", nil, nil, 200)
+	claim, _ := demoCall(t, h, http.MethodPost, "/tasks/"+tid+"/claims", "employee",
+		"event-claim", O{"attempt_id": data(task)["attempt_id"]}, nil, 201)
+	base := "/tasks/" + tid + "/claims/" + data(claim)["claim_id"].(string)
+	for i, kind := range []string{"STARTED", "PROGRESS"} {
+		demoCall(t, h, http.MethodPost, base+"/events", "employee",
+			fmt.Sprintf("event-%d", i),
+			O{"event": O{"event_id": fmt.Sprintf("event-%d", i), "epoch": data(claim)["epoch"],
+				"sequence": i + 1, "type": kind, "summary": "事件续读复验"}}, nil, 200)
+	}
+	return tid
+}
+
+// 游标失效后按 400003 拒绝，并重读获权快照从 snapshot_sequence 续读。
+func TestEventCursorInvalidationRequiresSnapshotReread(t *testing.T) {
+	h := demoHandler(t, false)
+	tid := eventTaskFixture(t, h)
+	path := "/tasks/" + tid + "/events"
+	page, _ := demoCall(t, h, http.MethodGet, path+"?limit=1", "employee", "", nil, nil, 200)
+	cursor, ok := data(page)["next_cursor"].(string)
+	if !ok || len(data(page)["items"].([]any)) != 1 {
+		t.Fatal("事件分页未给出游标", page)
+	}
+	demoCall(t, h, http.MethodPost, "/roles", "owner", "cursor-invalidate",
+		O{"name": "游标失效角色", "actions": []any{"task.read"}}, nil, 201)
+	out, _ := demoCall(t, h, http.MethodGet, path+"?cursor="+url.QueryEscape(cursor),
+		"employee", "", nil, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+	if out["code"] != float64(specconst.CodeInvalidParameter) {
+		t.Fatal("失效游标未被拒绝", out)
+	}
+	task, _ := demoCall(t, h, http.MethodGet, "/tasks/"+tid, "employee", "", nil, nil, 200)
+	snapshot := fmt.Sprintf("%.0f", data(task)["snapshot_sequence"].(float64))
+	resumed, _ := demoCall(t, h, http.MethodGet, path+"?after_sequence="+snapshot,
+		"employee", "", nil, nil, 200)
+	rest, _ := data(resumed)["items"].([]any)
+	if len(rest) != 0 || data(resumed)["next_cursor"] != nil {
+		t.Fatal("快照续读返回了历史事件", resumed)
+	}
+}
+
+// 异步业务失败码留在 data 内，不改 HTTP 200 或成功信封。
+func TestAsyncFailureCodeStaysInData(t *testing.T) {
+	c, examples := targetExamples(t)
+	op, _ := c.Operation("getTaskOperation")
+	receipt, _ := target.Normalize(examples[op.Name].Response.Data)
+	receipt["status"] = "FAILED"
+	receipt["failure_code"] = float64(specconst.CodeInternalError)
+	adapter := contractTestAdapter{call: func(_ string, _ target.Request) (target.Response, error) {
+		return target.Response{Data: receipt}, nil
+	}}
+	h, err := NewTarget(targetAuth(), adapter.ports())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, targetReq(t, op, nil))
+	if w.Code != http.StatusOK {
+		t.Fatal("业务失败码被反写为 HTTP 状态", w.Code, w.Body.String())
+	}
+	var envelope struct {
+		Code int
+		Data O
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil ||
+		envelope.Code != specconst.CodeSuccess ||
+		envelope.Data["failure_code"] != float64(specconst.CodeInternalError) {
+		t.Fatal("异步失败码未留在 data", w.Body.String())
+	}
+}
+
+// 正式目录不注册 SSE 路由，事件流请求按未知路径拒绝。
+func TestNoSSERoute(t *testing.T) {
+	c, _ := targetExamples(t)
+	for _, op := range c.Operations {
+		if strings.Contains(strings.ToLower(op.Path), "stream") ||
+			strings.Contains(strings.ToLower(op.Name), "sse") {
+			t.Fatal("正式目录出现事件流路由", op.Name, op.Path)
+		}
+	}
+	h := demoHandler(t, false)
+	out, head := demoCall(t, h, http.MethodGet, "/task-events/stream", "employee", "", nil,
+		map[string]string{"Accept": "text/event-stream"},
+		specconst.StatusOf(specconst.CodeNotFound))
+	if out["code"] != float64(specconst.CodeNotFound) ||
+		strings.Contains(head.Get("Content-Type"), "text/event-stream") {
+		t.Fatal("事件流请求未被按未知路径拒绝", out, head)
+	}
+}
+
+// 跨身份复用游标按 403001 拒绝，不返回上一身份可见项。
+func TestCrossIdentityCursorIsForbidden(t *testing.T) {
+	h := demoHandler(t, false)
+	eventTaskFixture(t, h)
+	page, _ := demoCall(t, h, http.MethodGet, "/tasks?limit=1", "employee", "", nil, nil, 200)
+	cursor, ok := data(page)["next_cursor"].(string)
+	if !ok {
+		t.Fatal("未生成可用于跨身份复用的游标", page)
+	}
+	out, _ := demoCall(t, h, http.MethodGet, "/tasks?limit=1&cursor="+url.QueryEscape(cursor),
+		"employee2", "", nil, nil, specconst.StatusOf(specconst.CodeForbidden))
+	if out["code"] != float64(specconst.CodeForbidden) || out["data"] != nil {
+		t.Fatal("跨身份游标未按 403001 拒绝", out)
+	}
+	first, _ := demoCall(t, h, http.MethodGet, "/tasks", "employee2", "", nil, nil, 200)
+	items, _ := data(first)["items"].([]any)
+	if len(items) != 0 {
+		t.Fatal("另一身份首页泄漏了上一身份可见项", first)
+	}
+}
+
+// 筛选条件被改写时按 400003 拒绝，不忽略筛选扩大可见范围。
+func TestCursorIsBoundToFilters(t *testing.T) {
+	h := demoHandler(t, false)
+	eventTaskFixture(t, h)
+	page, _ := demoCall(t, h, http.MethodGet, "/tasks?limit=1", "employee", "", nil, nil, 200)
+	cursor, ok := data(page)["next_cursor"].(string)
+	if !ok {
+		t.Fatal("未生成可绑定筛选的游标", page)
+	}
+	out, _ := demoCall(t, h, http.MethodGet,
+		"/tasks?limit=1&kind=OPEN_TASK&cursor="+url.QueryEscape(cursor),
+		"employee", "", nil, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+	if out["code"] != float64(specconst.CodeInvalidParameter) || out["data"] != nil {
+		t.Fatal("筛选改写后的游标未被拒绝", out)
+	}
+}
+
+// 可见汇总变化后旧游标被拒，并要求从首页重新读取当前结果。
+func TestCursorRequiresFirstPageAfterSummaryChange(t *testing.T) {
+	h := demoHandler(t, false)
+	for i := 0; i < 3; i++ {
+		demoCall(t, h, http.MethodPost, "/roles", "owner", fmt.Sprintf("rev-%d", i),
+			O{"name": fmt.Sprintf("修订角色%d", i), "actions": []any{"task.read"}}, nil, 201)
+	}
+	page, _ := demoCall(t, h, http.MethodGet, "/roles?limit=1", "owner", "", nil, nil, 200)
+	cursor, ok := data(page)["next_cursor"].(string)
+	if !ok {
+		t.Fatal("未生成可复核授权修订的游标", page)
+	}
+	demoCall(t, h, http.MethodPost, "/roles", "owner", "rev-change",
+		O{"name": "修订后角色", "actions": []any{"task.read"}}, nil, 201)
+	out, _ := demoCall(t, h, http.MethodGet, "/roles?limit=1&cursor="+url.QueryEscape(cursor),
+		"owner", "", nil, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+	if out["code"] != float64(specconst.CodeInvalidParameter) {
+		t.Fatal("可见汇总变化后仍沿用旧游标", out)
+	}
+	first, _ := demoCall(t, h, http.MethodGet, "/roles?limit=100", "owner", "", nil, nil, 200)
+	items, _ := data(first)["items"].([]any)
+	if len(items) != 4 || data(first)["next_cursor"] != nil {
+		t.Fatal("首页未返回当前可见汇总", first)
+	}
+}
+
+// 授权权威不可用返回 503002，不返回 200 加空 items。
+func TestAuthorizationUnavailableDoesNotReturnEmptyItems(t *testing.T) {
+	c, _ := targetExamples(t)
+	op, _ := c.Operation("listRoles")
+	adapter := contractTestAdapter{call: func(_ string, _ target.Request) (target.Response, error) {
+		return target.Response{}, r.ErrAuthorizationUnavailable
+	}}
+	h, err := NewTarget(targetAuth(), adapter.ports())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, targetReq(t, op, nil))
+	assertCodedEnvelope(t, w, specconst.CodeAuthorizationDown)
+	if strings.Contains(w.Body.String(), "items") {
+		t.Fatal("授权不可用却返回了列表正文", w.Body.String())
+	}
+}
+
+// 员工用量聚合由计量权威给出，BFF 不分页后聚合、不合并币种、不追加字段。
+func TestEmployeeUsageAggregationBoundary(t *testing.T) {
+	c, _ := targetExamples(t)
+	op, _ := c.Operation("listEmployeeUsage")
+	if op.Authority != "计量域" || op.Method != http.MethodGet {
+		t.Fatal("员工用量归属或方法不符", op.Authority, op.Method)
+	}
+	page := c.Schemas["EmployeeUsageList"]
+	if page == nil || len(page.BusinessInvariants) == 0 ||
+		page.Properties["items"] == nil || !page.Properties["items"].UniqueItems ||
+		page.Properties["as_of"] == nil || page.AdditionalProperties == nil ||
+		*page.AdditionalProperties {
+		t.Fatal("员工用量列表缺少权威聚合边界", page)
+	}
+	cost := c.Schemas["UsageCost"]
+	if cost == nil || cost.Properties["currency"] == nil ||
+		cost.Properties["confirmed_amount"] == nil || cost.Properties["estimated_amount"] == nil {
+		t.Fatal("成本未按币种分项登记", cost)
+	}
+}
+
+// 无可信计量数据源时按 503003 显式失败，不返回 200 加空 items。
+func TestMissingTrustedMeteringSourceFailsClosed(t *testing.T) {
+	h := demoHandler(t, false)
+	out, _ := demoCall(t, h, http.MethodGet,
+		"/usage/employees?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z",
+		"owner", "", nil, nil, specconst.StatusOf(specconst.CodeDependencyUnavailable))
+	if out["code"] != float64(specconst.CodeDependencyUnavailable) || out["data"] != nil ||
+		strings.Contains(fmt.Sprint(out), "items") {
+		t.Fatal("缺少可信数据源却返回了空列表", out)
+	}
+}
+
+// 历史审批批准不标注当前绑定已生效，当前事实需另按获权详情读取。
+func TestApprovalHistoryDoesNotMarkBindingEffective(t *testing.T) {
+	h := demoHandler(t, false)
+	base, p := planPreview(t, h)
+	aid := submitPlan(t, h, base, p)
+	approvePlan(t, h, aid)
+	approval, _ := demoCall(t, h, http.MethodGet, "/approvals/"+aid,
+		"reviewer", "", nil, nil, 200)
+	if data(approval)["status"] != "APPROVED" {
+		t.Fatal("历史审批回执不符", approval)
+	}
+	binding, _ := demoCall(t, h, http.MethodGet, base, "owner", "", nil, nil, 200)
+	if data(binding)["active_version_id"] != nil || data(binding)["generation"] != float64(0) {
+		t.Fatal("审批历史被当作当前绑定已生效", binding)
+	}
+}
+
+// UTC 左闭右开窗口、引用列表与正文指令边界都按 400003 拒绝。
+func TestQueryWindowAndBodyBounds(t *testing.T) {
+	h := demoHandler(t, false)
+	for _, tc := range []struct{ name, path string }{
+		{"超过 31 天", "/usage/employees?from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z"},
+		{"起止相等", "/usage/employees?from=2026-12-01T00:00:00Z&to=2026-12-01T00:00:00Z"},
+		{"倒序窗口", "/usage/employees?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := demoCall(t, h, http.MethodGet, tc.path, "owner", "", nil, nil,
+				specconst.StatusOf(specconst.CodeInvalidParameter))
+			if out["code"] != float64(specconst.CodeInvalidParameter) {
+				t.Fatal("超窗口未被拒绝", out)
+			}
+		})
+	}
+	input := taskInput()
+	input["instruction"] = strings.Repeat("a", 4097)
+	out, _ := demoCall(t, h, http.MethodPost, "/task-drafts/preview", "employee", "",
+		O{"input": input}, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+	if out["code"] != float64(specconst.CodeInvalidParameter) {
+		t.Fatal("超长正文指令未被拒绝", out)
+	}
+	input = taskInput()
+	refs := []any{}
+	for i := 0; i < 101; i++ {
+		refs = append(refs, testRef(fmt.Sprintf("material-%d", i), "v1"))
+	}
+	input["material_refs"] = refs
+	out, _ = demoCall(t, h, http.MethodPost, "/task-drafts/preview", "employee", "",
+		O{"input": input}, nil, specconst.StatusOf(specconst.CodeInvalidParameter))
+	if out["code"] != float64(specconst.CodeInvalidParameter) {
+		t.Fatal("超长引用列表未被拒绝", out)
+	}
+}
+
+// 建议预算只保留 -proposed 标注，不写成运行时冻结 SLA。
+func TestProposedBudgetsRemainAdvisory(t *testing.T) {
+	raw, err := os.ReadFile("../../../openapi.control-v2-target.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Count(text, "x-deadline-ms-proposed") != 121 ||
+		strings.Count(text, "x-body-max-bytes-proposed") != 121 ||
+		strings.Count(text, "x-idempotency-retention-proposed") != 50 {
+		t.Fatal("建议预算标注数量与正式目录不符")
+	}
+	if strings.Contains(text, "x-sla-") || strings.Contains(text, "x-deadline-ms:") {
+		t.Fatal("建议预算被写成冻结 SLA")
+	}
+	config, err := os.ReadFile("../../../cmd/control-plane-api/config.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(config), "10000") || strings.Contains(string(config), "30000") {
+		t.Fatal("建议预算被硬编码为运行时 SLA")
+	}
+}
+
+// 写命令不套用无副作用读的重试；失败后只按原键查证。
+func TestWriteCommandsAreNotRetried(t *testing.T) {
+	c, examples := targetExamples(t)
+	op, _ := c.Operation("createRole")
+	calls := 0
+	adapter := contractTestAdapter{call: func(_ string, _ target.Request) (target.Response, error) {
+		calls++
+		return target.Response{}, r.ErrUpstreamTimeout
+	}}
+	h, err := NewTarget(targetAuth(), adapter.ports())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, targetReq(t, op, examples[op.Name].Body))
+	assertCodedEnvelope(t, w, specconst.CodeUpstreamTimeout)
+	if calls != 1 || w.Header().Get("Location") != "" {
+		t.Fatal("写命令被自动重试或产生了受理标识", calls, w.Header())
+	}
+}
+
+// 技术追踪号只用于日志关联，不作为业务审计链的读取凭据或对象标识。
+const technicalTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+// technicalTraceHeader 给出规范的 W3C 父上下文，仅用于复验追踪头不进入领域请求。
+func technicalTraceHeader() string {
+	return "00-" + technicalTraceID + "-00f067aa0ba902b7-01"
+}
+
+// domainCarriesTechnicalTrace 检查领域请求的业务字段是否混入技术追踪号。
+func domainCarriesTechnicalTrace(req target.Request, trace string) bool {
+	for _, value := range req.Path {
+		if strings.Contains(value, trace) {
+			return true
+		}
+	}
+	for _, value := range req.Query {
+		if strings.Contains(fmt.Sprint(value), trace) {
+			return true
+		}
+	}
+	for _, value := range []string{req.IdempotencyKey, req.IfMatch, req.GovernanceRevision, req.RequestID} {
+		if strings.Contains(value, trace) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestTechnicalTraceGrantsNoAuditChain 复验技术 Trace 不授予审计链读取，也不补齐跨环境数据。
+func TestTechnicalTraceGrantsNoAuditChain(t *testing.T) {
+	c, _ := targetExamples(t)
+	for _, tc := range []struct {
+		name, operation string
+		fault           int
+	}{
+		{"审计链逐对象拒绝", "getAuditTrace", specconst.CodeForbidden},
+		{"审计链对象不在当前范围", "getAuditTrace", specconst.CodeNotFound},
+		{"审计事件权限权威不可用", "listAudit", specconst.CodeAuthorizationDown},
+		{"额度余额权限权威不可用", "getQuotaBalance", specconst.CodeAuthorizationDown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op, ok := c.Operation(tc.operation)
+			if !ok {
+				t.Fatal("目标目录缺少操作", tc.operation)
+			}
+			var seen target.Request
+			calls := 0
+			call := func(_ string, req target.Request) (target.Response, error) {
+				calls++
+				seen = req
+				return target.Response{}, target.Fault{Code: tc.fault}
+			}
+			adapter := contractTestAdapter{call: call}
+			h, err := NewTarget(targetAuth(), adapter.ports())
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := targetReq(t, op, nil)
+			q.Header.Set(specconst.HeaderTraceparent, technicalTraceHeader())
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, q)
+			assertCodedEnvelope(t, w, tc.fault)
+			if calls != 1 {
+				t.Fatal("BFF 绕过权威域自行扫描或补齐审计数据", calls)
+			}
+			if domainCarriesTechnicalTrace(seen, technicalTraceID) {
+				t.Fatal("技术追踪号被当作业务字段下传", seen)
+			}
+			if value, ok := seen.Path["trace_id"]; ok && value != "ref_001" {
+				t.Fatal("技术追踪号被当作业务 trace_id", seen.Path)
+			}
+			if _, ok := seen.Query["trace_id"]; ok {
+				t.Fatal("BFF 自行补齐审计链查询键", seen.Query)
+			}
+		})
+	}
+}
+
+// TestTraceparentNeverEntersDomainRequest 复验各操作的追踪头只用于技术接续。
+func TestTraceparentNeverEntersDomainRequest(t *testing.T) {
+	c, examples := targetExamples(t)
+	for _, tc := range []struct{ name, operation string }{
+		{"公共环境读取", "getEnvironment"},
+		{"审计链读取", "getAuditTrace"},
+		{"审计事件列表", "listAudit"},
+		{"写命令受理", "createRole"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op, ok := c.Operation(tc.operation)
+			if !ok {
+				t.Fatal("目标目录缺少操作", tc.operation)
+			}
+			q := targetReq(t, op, examples[op.Name].Body)
+			q.Header.Set(specconst.HeaderTraceparent, technicalTraceHeader())
+			for _, p := range op.Parameters {
+				if p.In == "path" {
+					q.SetPathValue(p.Name, "ref_001")
+				}
+			}
+			w := httptest.NewRecorder()
+			w.Header().Set(specconst.HeaderRequestID, "test-req")
+			req, code := targetRequest(c, op, w, q)
+			if code != 0 {
+				t.Fatal("技术追踪头影响了正式请求解析", code)
+			}
+			if domainCarriesTechnicalTrace(req, technicalTraceID) ||
+				strings.Contains(fmt.Sprint(req.Body), technicalTraceID) {
+				t.Fatal("技术追踪号进入领域请求", req)
+			}
+		})
+	}
+	// 反例：混入真实技术追踪号时侦测必须命中，避免守卫空转。
+	probe := target.Request{Query: target.Object{"trace_id": technicalTraceID}}
+	if !domainCarriesTechnicalTrace(probe, technicalTraceID) {
+		t.Fatal("技术追踪号混入侦测失效")
 	}
 }

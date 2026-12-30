@@ -1,8 +1,8 @@
 package demo
 
 import (
-	r "control-plane-api/internal/domain/resource"
 	"crypto/subtle"
+	r "dashu-control-plane/internal/domain/resource"
 	"net/http"
 	"strings"
 )

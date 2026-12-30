@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	w "control-plane-api/internal/application/work"
-	r "control-plane-api/internal/domain/resource"
+	w "dashu-control-plane/internal/application/work"
+	r "dashu-control-plane/internal/domain/resource"
 )
 
 func TestMockTaskCancellationAccessAndContinuation(t *testing.T) {

@@ -2,8 +2,9 @@ package httpapi
 
 import (
 	"bytes"
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/platform/specconst"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,16 @@ import (
 // identity pilot remain separate explicit launch modes, never automatic fallback.
 func NewTarget(auth Authenticator, ports target.Ports) (http.Handler, error) {
 	return newTarget(auth, ports, "local-target", nil)
+}
+
+// NewProductionTarget 只注册正式目录，不携带本地夹具或试点端口；
+// 未接线的身份与领域依赖分别按 503002／503003 失败关闭。
+func NewProductionTarget(auth Authenticator) (http.Handler, error) {
+	if auth == nil {
+		return nil, specconst.Fail(specconst.CodeManagedConfigError,
+			"生产装配需要已核验会话的身份凭据", nil)
+	}
+	return newTarget(auth, target.Ports{}, "production", nil)
 }
 
 func NewTaskPilot(auth Authenticator, ports target.Ports) (http.Handler, error) {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	p "control-plane-api/internal/application/panel"
-	r "control-plane-api/internal/domain/resource"
+	p "dashu-control-plane/internal/application/panel"
+	r "dashu-control-plane/internal/domain/resource"
 )
 
 // Panel simulates downstream service APIs in process. Nothing is persisted or sent over the network.

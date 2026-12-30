@@ -14,9 +14,10 @@ import (
 	"strings"
 	"time"
 
-	p "control-plane-api/internal/application/panel"
-	work "control-plane-api/internal/application/work"
-	r "control-plane-api/internal/domain/resource"
+	p "dashu-control-plane/internal/application/panel"
+	work "dashu-control-plane/internal/application/work"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/platform/specconst"
 )
 
 type Authenticator interface {
@@ -59,29 +60,35 @@ func NewWithEnvironment(c p.Catalog, a p.Approvals, d p.Delivery, auth Authentic
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, 200, map[string]string{"status": "ok", "mode": "local-mock"})
 	})
+	// 正式目录只注册 /api/v2；不保留 v1 别名、双轨映射或自动改写。
 	add := func(route string, fn action) {
 		handle(route, wrap(auth, fn))
-		switch route {
-		case "GET /api/v1/environment", "GET /api/v1/tasks/{id}", "POST /api/v1/task-drafts/preview", "POST /api/v1/tasks", "POST /api/v1/tasks/{id}/continuations":
-			// These routes have an explicit v2 contract, not a legacy alias.
-		default:
-			handle(strings.Replace(route, "/api/v1/", "/api/v2/", 1), wrap(auth, fn))
-		}
 	}
-	add("GET /api/v1/me", func(w http.ResponseWriter, _ *http.Request, actor r.Actor) error { write(w, 200, actor); return nil })
-	add("GET /api/v1/resources", read(func(q *http.Request, actor r.Actor) ([]p.Resource, error) { return c.ListResources(q.Context(), actor) }))
-	add("POST /api/v1/resources", command(201, func(q *http.Request, actor r.Actor, key string, in p.ResourceInput) (p.Resource, error) {
+	add("GET /api/v2/me", func(w http.ResponseWriter, _ *http.Request, actor r.Actor) error {
+		write(w, http.StatusOK, actor)
+		return nil
+	})
+	add("GET /api/v2/resources", read(func(q *http.Request, actor r.Actor) ([]p.Resource,
+		error) {
+		return c.ListResources(q.Context(), actor)
+	}))
+	add("POST /api/v2/resources", command(http.StatusCreated, func(q *http.Request, actor r.Actor,
+		key string, in p.ResourceInput) (p.Resource, error) {
 		if strings.TrimSpace(in.Kind) == "" || strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Description) == "" {
 			return p.Resource{}, errMissingParameter
 		}
 		return c.Register(q.Context(), actor, key, in)
 	}))
-	add("GET /api/v1/delivery-bindings", read(func(q *http.Request, actor r.Actor) ([]p.Binding, error) { return d.ListBindings(q.Context(), actor) }))
-	add("POST /api/v1/delivery-bindings", command(201, func(q *http.Request, actor r.Actor, key string, in struct {
-		ResourceID  string          `json:"resource_id"`
-		Environment string          `json:"environment_ref"`
-		Lane        json.RawMessage `json:"lane_key"`
-	}) (p.Binding, error) {
+	add("GET /api/v2/delivery-bindings", read(func(q *http.Request, actor r.Actor) ([]p.Binding,
+		error) {
+		return d.ListBindings(q.Context(), actor)
+	}))
+	add("POST /api/v2/delivery-bindings", command(http.StatusCreated, func(q *http.Request, actor r.Actor,
+		key string, in struct {
+			ResourceID  string          `json:"resource_id"`
+			Environment string          `json:"environment_ref"`
+			Lane        json.RawMessage `json:"lane_key"`
+		}) (p.Binding, error) {
 		var lane *string
 		if len(in.Lane) != 0 && json.Unmarshal(in.Lane, &lane) != nil {
 			return p.Binding{}, errInvalidFormat
@@ -100,22 +107,28 @@ func NewWithEnvironment(c p.Catalog, a p.Approvals, d p.Delivery, auth Authentic
 		}
 		return d.Bind(q.Context(), actor, key, p.BindingInput{ResourceID: in.ResourceID, Environment: in.Environment, Lane: *lane})
 	}))
-	add("POST /api/v1/delivery-bindings/{id}/plans/preview", withBody(200, false, func(q *http.Request, actor r.Actor, _ string, in p.PlanInput) (p.Plan, error) {
-		if missing(in.Revision) {
-			return p.Plan{}, errMissingParameter
-		}
-		return d.Preview(q.Context(), actor, q.PathValue("id"), in)
-	}))
-	add("POST /api/v1/delivery-bindings/{id}/submissions", command(201, func(q *http.Request, actor r.Actor, key string, in p.PlanInput) (p.Approval, error) {
+	add("POST /api/v2/delivery-bindings/{id}/plans/preview", withBody(http.StatusOK, false,
+		func(q *http.Request, actor r.Actor, _ string, in p.PlanInput) (p.Plan, error) {
+			if missing(in.Revision) {
+				return p.Plan{}, errMissingParameter
+			}
+			return d.Preview(q.Context(), actor, q.PathValue("id"), in)
+		}))
+	add("POST /api/v2/delivery-bindings/{id}/submissions", command(http.StatusCreated, func(q *http.Request,
+		actor r.Actor, key string, in p.PlanInput) (p.Approval, error) {
 		if missing(in.Revision) {
 			return p.Approval{}, errMissingParameter
 		}
 		return d.Submit(q.Context(), actor, q.PathValue("id"), key, in)
 	}))
-	add("GET /api/v1/approvals", read(func(q *http.Request, actor r.Actor) ([]p.Approval, error) { return a.ListApprovals(q.Context(), actor) }))
+	add("GET /api/v2/approvals", read(func(q *http.Request, actor r.Actor) ([]p.Approval,
+		error) {
+		return a.ListApprovals(q.Context(), actor)
+	}))
 	// Only the local demo has separate approval fixtures. Production must route via
 	// the authoritative approval domain; neither branch infers ownership from an ID.
-	add("POST /api/v1/approvals/{id}/decisions", command(200, func(q *http.Request, actor r.Actor, key string, in work.Decision) (any, error) {
+	add("POST /api/v2/approvals/{id}/decisions", command(http.StatusOK, func(q *http.Request, actor r.Actor,
+		key string, in work.Decision) (any, error) {
 		if missing(in.Action) {
 			return nil, errMissingParameter
 		}
@@ -143,24 +156,27 @@ func NewWithEnvironment(c p.Catalog, a p.Approvals, d p.Delivery, auth Authentic
 		}
 		return a.Decide(q.Context(), actor, id, key, p.Decision{Action: in.Action, Reason: in.Reason})
 	}))
-	add("POST /api/v1/approvals/{id}/withdrawals", command(200, func(q *http.Request, actor r.Actor, key string, _ struct{}) (p.Approval, error) {
+	add("POST /api/v2/approvals/{id}/withdrawals", command(http.StatusOK, func(q *http.Request,
+		actor r.Actor, key string, _ struct{}) (p.Approval, error) {
 		return a.Withdraw(q.Context(), actor, q.PathValue("id"), key)
 	}))
-	add("GET /api/v1/operations", read(func(q *http.Request, actor r.Actor) ([]p.Operation, error) {
+	add("GET /api/v2/operations", read(func(q *http.Request, actor r.Actor) ([]p.Operation, error) {
 		return d.ListOperations(q.Context(), actor)
 	}))
-	add("GET /api/v1/operations/{id}", read(func(q *http.Request, actor r.Actor) (p.Operation, error) {
+	add("GET /api/v2/operations/{id}", read(func(q *http.Request, actor r.Actor) (p.Operation, error) {
 		return d.GetOperation(q.Context(), actor, q.PathValue("id"))
 	}))
-	add("POST /api/v1/delivery-bindings/{id}/operations", command(202, func(q *http.Request, actor r.Actor, key string, in struct {
-		ApprovalID string `json:"approval_id"`
-	}) (p.Operation, error) {
+	add("POST /api/v2/delivery-bindings/{id}/operations", command(http.StatusAccepted, func(q *http.Request,
+		actor r.Actor, key string, in struct {
+			ApprovalID string `json:"approval_id"`
+		}) (p.Operation, error) {
 		if strings.TrimSpace(in.ApprovalID) == "" {
 			return p.Operation{}, errMissingParameter
 		}
 		return d.Start(q.Context(), actor, q.PathValue("id"), key, in.ApprovalID)
 	}))
-	add("POST /api/v1/operations/{id}/reconciliations", command(200, func(q *http.Request, actor r.Actor, key string, _ struct{}) (p.Operation, error) {
+	add("POST /api/v2/operations/{id}/reconciliations", command(http.StatusOK, func(q *http.Request,
+		actor r.Actor, key string, _ struct{}) (p.Operation, error) {
 		return d.Reconcile(q.Context(), actor, q.PathValue("id"), key)
 	}))
 	if len(employee) > 0 {
@@ -190,20 +206,19 @@ func NewWithEnvironment(c p.Catalog, a p.Approvals, d p.Delivery, auth Authentic
 	sort.Strings(registeredMethods)
 	// Use registered methods and the same router matcher; never run a business handler to compute Allow.
 	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-		if q.URL.Path == "/api/v2" || strings.HasPrefix(q.URL.Path, "/api/v2/") {
-			v2 := &version2Writer{ResponseWriter: w, head: q.Method == http.MethodHead}
-			w = v2
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					id := w.Header().Get("X-Request-ID")
-					log.Printf("control API internal panic request_id=%s", id)
-					if v2.committed {
-						panic(http.ErrAbortHandler)
-					}
-					problem(w, internalError, id)
+		// 所有响应一律使用正式版信封，旧 v1 路径也按 404001 拒绝而不重定向。
+		v2 := &version2Writer{ResponseWriter: w, head: q.Method == http.MethodHead}
+		w = v2
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				id := w.Header().Get("X-Request-ID")
+				log.Printf("control API internal panic request_id=%s", id)
+				if v2.committed {
+					panic(http.ErrAbortHandler)
 				}
-			}()
-		}
+				problem(w, internalError, id)
+			}
+		}()
 		_, pattern := m.Handler(q)
 		if pattern == "" {
 			var allowed []string
@@ -260,13 +275,8 @@ func (w *version2Writer) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
-func isV2(w http.ResponseWriter) bool { _, ok := w.(*version2Writer); return ok }
-func apiBase(w http.ResponseWriter) string {
-	if isV2(w) {
-		return "/api/v2"
-	}
-	return "/api/v1"
-}
+func isV2(w http.ResponseWriter) bool    { _, ok := w.(*version2Writer); return ok }
+func apiBase(http.ResponseWriter) string { return "/api/v2" }
 func detail[T any](list func(context.Context, r.Actor) ([]T, error), id func(T) string) action {
 	return read(func(q *http.Request, actor r.Actor) (T, error) {
 		var zero T
@@ -466,7 +476,7 @@ type taskAcceptance struct {
 	OperationID string `json:"operation_id,omitempty"`
 }
 
-func operationURL(id string) string { return "/api/v1/operations/" + url.PathEscape(id) }
+func operationURL(id string) string { return "/api/v2/operations/" + url.PathEscape(id) }
 
 func operationView(w http.ResponseWriter, op p.Operation) operationResponse {
 	view := operationResponse{op, op.ID, op.State, operationURL(op.ID)}
@@ -560,11 +570,54 @@ func classify(err error) errorDefinition {
 	return dependencyUnavailable
 }
 
-// Only registered V1.2 codes are emitted on v2. Old IDs remain v1 compatibility only.
+// 历史兼容错误 ID 具名登记，只用于映射到正式六位码，不对外输出。
+const (
+	legacyInvalidStructure      = 30002
+	legacyMissingParameter      = 30003
+	legacyInvalidParameter      = 30004
+	legacyInvalidInput          = 30001
+	legacyUnauthenticated       = 30101
+	legacyForbidden             = 30102
+	legacyNotFound              = 30201
+	legacyStateConflict         = 30202
+	legacyIdempotencyConflict   = 30203
+	legacyInternalError         = 10001
+	legacyDependencyUnavailable = 10002
+	legacyUpstreamTimeout       = 10004
+)
+
+// 只输出已登记六位码；旧五位号段仍仅用于历史兼容分类，不占用正式编号。
 var v2ErrorIDs = map[int]int{
-	30002: 400001, 30003: 400002, 30004: 400003, 30001: 400004,
-	30101: 401001, 30102: 403001, 30201: 404001,
-	30202: 409001, 30203: 409002, 10001: 500001, 10002: 503003, 10004: 504001,
+	legacyInvalidStructure:      specconst.CodeInvalidStructure,
+	legacyMissingParameter:      specconst.CodeMissingParameter,
+	legacyInvalidParameter:      specconst.CodeInvalidParameter,
+	legacyInvalidInput:          specconst.CodeInvalidStructure,
+	legacyUnauthenticated:       specconst.CodeUnauthenticated,
+	legacyForbidden:             specconst.CodeForbidden,
+	legacyNotFound:              specconst.CodeNotFound,
+	legacyStateConflict:         specconst.CodeStateConflict,
+	legacyIdempotencyConflict:   specconst.CodeIdempotencyConflict,
+	legacyInternalError:         specconst.CodeInternalError,
+	legacyDependencyUnavailable: specconst.CodeDependencyUnavailable,
+	legacyUpstreamTimeout:       specconst.CodeUpstreamTimeout,
+}
+
+// 依赖故障统一映射：只接受 CPD-04 已登记的七类码，不自行占用编号或改状态等式。
+func dependencyFailure(err error) (errorDefinition, bool) {
+	code, _, ok := specconst.CodeOf(err)
+	if !ok {
+		return errorDefinition{}, false
+	}
+	switch code {
+	case specconst.CodeManagedConfigError, specconst.CodeUpstreamInvalidResponse,
+		specconst.CodeRequiredDatabaseDown, specconst.CodeAuthorizationDown,
+		specconst.CodeDependencyUnavailable, specconst.CodeCapacityExhausted,
+		specconst.CodeUpstreamTimeout:
+	default:
+		return errorDefinition{}, false
+	}
+	d := targetError(code)
+	return d, d.status == specconst.StatusOf(code)
 }
 
 func classifyV2(err error) errorDefinition {
@@ -586,6 +639,10 @@ func classifyV2(err error) errorDefinition {
 		// A domain revision conflict is not automatically a failed HTTP If-Match.
 		return classify(r.ErrConflict)
 	}
+	// 带码依赖故障按登记码统一映射；托管配置与容量耗尽不再收敛为 500001。
+	if d, ok := dependencyFailure(err); ok {
+		return d
+	}
 	d := classify(err)
 	if d == dependencyUnavailable {
 		return internalError
@@ -599,9 +656,10 @@ func problem(w http.ResponseWriter, d errorDefinition, id string) {
 		if !ok && d.id >= 400000 && d.id < 600000 {
 			code = d.id // Explicit codes are selected only by classifyV2.
 		}
-		if code/1000 != d.status {
+		if _, registered := specconst.RegisteredCodes()[code]; !registered ||
+			specconst.StatusOf(code) != d.status {
 			d = internalError
-			code = 500001
+			code = specconst.CodeInternalError
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Request-ID", id)

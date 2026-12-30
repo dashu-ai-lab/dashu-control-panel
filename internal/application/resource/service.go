@@ -2,8 +2,8 @@ package resource
 
 import (
 	"context"
-	"control-plane-api/internal/application/command"
-	d "control-plane-api/internal/domain/resource"
+	"dashu-control-plane/internal/application/command"
+	d "dashu-control-plane/internal/domain/resource"
 	"time"
 )
 

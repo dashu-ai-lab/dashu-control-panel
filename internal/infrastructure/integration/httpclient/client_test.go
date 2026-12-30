@@ -15,9 +15,10 @@ import (
 	"strings"
 	"testing"
 
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
-	"control-plane-api/internal/transport/httpapi"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-plane/internal/transport/httpapi"
 )
 
 type fixedToken string
@@ -535,5 +536,129 @@ func TestClientRequiresAllExplicitRoutesBeforeEnable(t *testing.T) {
 	b, _ := json.Marshal(client.MissingRoutes())
 	if len(b) == 0 {
 		t.Fatal("empty missing route report")
+	}
+}
+
+// assertManagedFault 复验 500002 拒绝同时带登记码、安全描述与可诊断原因链。
+func assertManagedFault(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("越权改写或跨环境重发未被拒绝")
+	}
+	code, message, ok := specconst.CodeOf(err)
+	if !ok || code != specconst.CodeManagedConfigError || message == "" ||
+		!strings.Contains(err.Error(), "500002") || errors.Unwrap(err) == nil {
+		t.Fatal("异常缺少登记码、描述或原因链", err)
+	}
+}
+
+// 稳定键、原始条件头与可信环境复验：只接受原样下传，改写与跨环境重发按 500002 拒绝。
+func TestPassthroughRejectsKeyRewriteAndEnvironmentChange(t *testing.T) {
+	client, err := New(Config{Contract: contractForTest(t), Audience: "identity",
+		EnvironmentRef: "test", TokenSource: fixedToken("token"),
+		Routes: map[string]string{"getMe": "https://test-identity.example.test/internal/v1/identity/me"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := client.routes["getMe"]
+	actor := r.Actor{ID: "employee-1", Scope: r.Scope{Tenant: "tenant", Environment: "test"}}
+	original := target.Request{RequestID: "req-1", IdempotencyKey: "test-command-000001",
+		IfMatch: `"rev-1"`, GovernanceRevision: "rev-1",
+		Query: target.Object{"environment_ref": "test"}}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*http.Request, *target.Request, *r.Actor)
+		fault  bool
+	}{
+		{"原键与条件头一致", nil, false},
+		{"适配器改写键", func(req *http.Request, _ *target.Request, _ *r.Actor) {
+			req.Header.Set("Idempotency-Key", "bff-generated-000002")
+		}, true},
+		{"适配器去除条件头", func(req *http.Request, _ *target.Request, _ *r.Actor) {
+			req.Header.Del("If-Match")
+		}, true},
+		{"适配器改写治理修订", func(req *http.Request, _ *target.Request, _ *r.Actor) {
+			req.Header.Set("If-Governance-Revision", "rev-2")
+		}, true},
+		{"适配器改写受众", func(req *http.Request, _ *target.Request, _ *r.Actor) {
+			req.Header.Set("X-Control-Plane-Audience", "other")
+		}, true},
+		{"环境引用被改写", func(_ *http.Request, q *target.Request, _ *r.Actor) {
+			q.Query["environment_ref"] = "production"
+		}, true},
+		{"可信环境被换", func(_ *http.Request, _ *target.Request, a *r.Actor) {
+			a.Scope.Environment = "production"
+		}, true},
+		{"依赖基址被换", func(req *http.Request, _ *target.Request, _ *r.Actor) {
+			req.URL.Host = "production-identity.example.test"
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := original
+			q.Query = target.Object{"environment_ref": "test"}
+			a := actor
+			req, err := client.request(context.Background(), http.MethodGet, base.String(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.mutate != nil {
+				tc.mutate(req, &q, &a)
+			}
+			err = client.verifyPassthrough(req, q, a, base)
+			if !tc.fault {
+				if err != nil {
+					t.Fatal("原样下传被误拒", err)
+				}
+				return
+			}
+			assertManagedFault(t, err)
+		})
+	}
+}
+
+// 同键重放保持原键与原始条件头；跨环境重发在发往上游前按 500002 阻断。
+func TestReplayForwardsOriginalKeyAndConditionalHeaders(t *testing.T) {
+	var seen []http.Header
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		seen = append(seen, q.Header.Clone())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"message":"success","data":` +
+			`{"employee_id":"employee-1","tenant_id":"tenant","environment_ref":"test",` +
+			`"display_name":"employee-1","expires_at":"2099-01-01T00:00:00Z",` +
+			`"policy_revision":"policy-1","capabilities":["task.read"]}}`))
+	}))
+	defer s.Close()
+	client, err := New(Config{Contract: contractForTest(t), Audience: "identity",
+		EnvironmentRef: "test", TokenSource: fixedToken("token"), Client: s.Client(),
+		Routes: map[string]string{"getMe": s.URL + "/internal/v1/identity/me"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := r.Actor{ID: "employee-1", Scope: r.Scope{Tenant: "tenant", Environment: "test"}}
+	q := target.Request{RequestID: "req-1", IdempotencyKey: "test-command-000001",
+		IfMatch: `"rev-1"`, GovernanceRevision: "rev-1"}
+	for i := 0; i < 2; i++ {
+		if _, err := client.GetMe(context.Background(), actor, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(seen) != 2 {
+		t.Fatal("同键重放次数不符", len(seen))
+	}
+	for _, head := range []struct{ name, want string }{
+		{"Idempotency-Key", q.IdempotencyKey}, {"If-Match", q.IfMatch},
+		{"If-Governance-Revision", q.GovernanceRevision}, {"X-Request-ID", q.RequestID},
+		{"X-Control-Plane-Audience", "identity"},
+	} {
+		if seen[0].Get(head.name) != head.want || seen[1].Get(head.name) != head.want {
+			t.Fatal("同键重放未原样下传", head.name, seen)
+		}
+	}
+	other := actor
+	other.Scope.Environment = "production"
+	_, err = client.GetMe(context.Background(), other, q)
+	assertManagedFault(t, err)
+	if len(seen) != 2 {
+		t.Fatal("跨环境重发已到达上游")
 	}
 }

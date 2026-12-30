@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	d "control-plane-api/internal/domain/resource"
+	d "dashu-control-plane/internal/domain/resource"
 	"net/url"
 	"strings"
 	"time"

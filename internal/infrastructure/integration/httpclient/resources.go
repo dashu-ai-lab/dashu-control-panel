@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"control-plane-api/internal/application/target"
+	"dashu-control-plane/internal/application/target"
 )
 
 const resourceReadAudience = "resource-catalog-management"

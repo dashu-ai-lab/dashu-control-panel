@@ -1,7 +1,7 @@
 package targetdemo
 
 import (
-	r "control-plane-api/internal/domain/resource"
+	r "dashu-control-plane/internal/domain/resource"
 	"net/url"
 	"strings"
 )

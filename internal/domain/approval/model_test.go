@@ -1,7 +1,7 @@
 package approval
 
 import (
-	r "control-plane-api/internal/domain/resource"
+	r "dashu-control-plane/internal/domain/resource"
 	"errors"
 	"testing"
 	"time"

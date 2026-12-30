@@ -5,9 +5,10 @@ package targetdemo
 
 import (
 	"context"
-	"control-plane-api/internal/application/target"
-	r "control-plane-api/internal/domain/resource"
 	"crypto/sha256"
+	"dashu-control-plane/internal/application/target"
+	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-plane/internal/platform/specconst"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -243,8 +244,16 @@ func (m *Service) paginate(name string, a r.Actor, q Q, items []any) (R, error) 
 	offset := 0
 	if token := str(q.Query["cursor"]); token != "" {
 		c, ok := m.cursors[token]
-		if !ok || c.subject != a.ID || c.fingerprint != fp || c.revision != m.serial || !c.expires.After(m.now()) {
-			return fault(400003)
+		if !ok || !c.expires.After(m.now()) {
+			return fault(specconst.CodeInvalidParameter)
+		}
+		// 跨身份游标不解析内部标识，也不返回上一身份可见项。
+		if c.subject != a.ID {
+			return fault(specconst.CodeForbidden)
+		}
+		// 筛选、排序键或授权修订变化要求从首页重查。
+		if c.fingerprint != fp || c.revision != m.serial {
+			return fault(specconst.CodeInvalidParameter)
 		}
 		offset = c.offset
 	}
@@ -331,7 +340,9 @@ func (m *Service) invoke(ctx context.Context, a r.Actor, name string, q Q) (R, e
 		}
 	}
 	fingerprint := digest([]any{q.Path, q.Query, q.Body, q.IfMatch, q.GovernanceRevision})
-	key := digest([]any{a.ID, name, q.Path, q.IdempotencyKey})
+	// 键域固定为租户、原环境、可信调用者、操作与目标，跨环境或换身份不共用回执。
+	key := digest([]any{a.Scope.Tenant, a.Scope.Environment, a.ID, name,
+		q.Path, q.IdempotencyKey})
 	if q.IdempotencyKey != "" {
 		if old, ok := m.replays[key]; ok {
 			if old.fingerprint != fingerprint {
