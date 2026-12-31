@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // W3C 版本、十六进制长度与字段数集中登记，避免业务魔幻数字散落。

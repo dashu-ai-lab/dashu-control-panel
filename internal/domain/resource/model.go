@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // 领域哨兵一律携带已登记六位码与可安全展示描述，不返回裸文案错误。

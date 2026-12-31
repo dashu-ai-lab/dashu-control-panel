@@ -4,7 +4,7 @@ package target
 
 import (
 	"context"
-	r "dashu-control-plane/internal/domain/resource"
+	r "dashu-control-panel/internal/domain/resource"
 	_ "embed"
 	"encoding/json"
 	"errors"

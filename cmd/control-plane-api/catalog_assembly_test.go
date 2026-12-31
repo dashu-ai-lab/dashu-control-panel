@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/application/target"
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/application/target"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 const claimedPilotOperations = 7

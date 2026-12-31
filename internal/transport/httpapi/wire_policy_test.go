@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/platform/httppolicy"
-	"dashu-control-plane/internal/platform/specconst"
-	"dashu-control-plane/internal/transport/httpapi"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/platform/httppolicy"
+	"dashu-control-panel/internal/platform/specconst"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 func policyHandler() http.Handler {

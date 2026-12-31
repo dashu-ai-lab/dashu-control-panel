@@ -3,8 +3,8 @@ package demo
 
 import (
 	"context"
-	d "dashu-control-plane/internal/domain/release"
-	r "dashu-control-plane/internal/domain/resource"
+	d "dashu-control-panel/internal/domain/release"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 type Effects interface {

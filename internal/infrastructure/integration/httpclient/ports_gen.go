@@ -3,8 +3,8 @@ package httpclient
 
 import (
 	"context"
-	"dashu-control-plane/internal/application/target"
-	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-panel/internal/application/target"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 func (c *Client) GetEnvironment(ctx context.Context, a r.Actor, q target.Request) (target.Response, error) {

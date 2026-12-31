@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/application/target"
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/application/target"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // 归属口径与正式目录状态数量集中登记，避免测试内散落魔幻数字。

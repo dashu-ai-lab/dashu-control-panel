@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	p "dashu-control-plane/internal/application/panel"
-	"dashu-control-plane/internal/application/work"
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/platform/specconst"
-	"dashu-control-plane/internal/transport/httpapi"
+	p "dashu-control-panel/internal/application/panel"
+	"dashu-control-panel/internal/application/work"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/platform/specconst"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 type verifyPilotFunc func(*http.Request) (r.VerifiedPrincipal, error)

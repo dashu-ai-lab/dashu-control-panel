@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/transport/httpapi"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 const testUsageID = "aa000000-0000-0000-0000-000000000001"

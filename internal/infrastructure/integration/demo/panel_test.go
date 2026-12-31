@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	p "dashu-control-plane/internal/application/panel"
-	r "dashu-control-plane/internal/domain/resource"
+	p "dashu-control-panel/internal/application/panel"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 func TestPublishReconciliationRequiresMatchingEvidenceAndGeneration(t *testing.T) {

@@ -391,7 +391,7 @@ DOMAIN_SERVICE_ROUTES = {
 # Domain ownership remains stable even when several domains share a process.
 # enterprise:* entries denote required reuse assessment, not deployed addresses.
 DOMAIN_DEPLOYMENT_UNITS = {
-    'dashu-control-plane': 'dashu-control-plane',
+    'dashu-control-panel': 'dashu-control-panel',
     'dashu-identity': 'dashu-identity',
     'dashu-task': 'dashu-task',
     'dashu-scheduler': 'dashu-task',
@@ -1269,7 +1269,7 @@ for i,o in enumerate(OPS,1):
     if name == 'listPipelineCandidates':
         operation['deprecated'] = True
     composite_owners = {
-        'getEnvironment': ['dashu-control-plane', 'dashu-integration'],
+        'getEnvironment': ['dashu-control-panel', 'dashu-integration'],
         'getMe': ['dashu-identity', 'dashu-authz'],
         'delegateHarness': ['dashu-identity', 'dashu-authz'],
         'getOverview': ['dashu-resource', 'dashu-approval', 'dashu-delivery'],

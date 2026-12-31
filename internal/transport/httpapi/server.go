@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	p "dashu-control-plane/internal/application/panel"
-	work "dashu-control-plane/internal/application/work"
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/platform/specconst"
+	p "dashu-control-panel/internal/application/panel"
+	work "dashu-control-panel/internal/application/work"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 type Authenticator interface {

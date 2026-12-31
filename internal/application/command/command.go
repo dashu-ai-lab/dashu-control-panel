@@ -4,7 +4,7 @@ package command
 import (
 	"context"
 	"crypto/sha256"
-	"dashu-control-plane/internal/domain/resource"
+	"dashu-control-panel/internal/domain/resource"
 	"encoding/hex"
 	"encoding/json"
 	"strings"

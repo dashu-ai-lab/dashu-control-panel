@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/application/target"
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/targetdemo"
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/application/target"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/targetdemo"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 const writeOperationCount = 50

@@ -354,10 +354,10 @@ paths:
       x-body-max-bytes-proposed: 65536
       security: []
       x-target-domain-owners:
-      - dashu-control-plane
+      - dashu-control-panel
       - dashu-integration
       x-target-deployment-units:
-      - dashu-control-plane
+      - dashu-control-panel
       - dashu-integration
   /me:
     get:

@@ -1,9 +1,9 @@
 package main
 
 import (
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/platform/specconst"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/platform/specconst"
 	"net/url"
 	"os"
 	"strconv"

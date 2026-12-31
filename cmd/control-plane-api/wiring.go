@@ -3,8 +3,8 @@ package main
 import (
 	"bytes"
 	"crypto/tls"
-	w "dashu-control-plane/internal/application/work"
-	identityclient "dashu-control-plane/internal/infrastructure/integration/identity"
+	w "dashu-control-panel/internal/application/work"
+	identityclient "dashu-control-panel/internal/infrastructure/integration/identity"
 	"net"
 	"net/http"
 	"net/netip"
@@ -14,15 +14,15 @@ import (
 	"strconv"
 	"strings"
 
-	"dashu-control-plane/internal/application/target"
-	"dashu-control-plane/internal/infrastructure/integration/authn"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/infrastructure/integration/httpclient"
-	"dashu-control-plane/internal/infrastructure/integration/targetdemo"
-	"dashu-control-plane/internal/platform/httppolicy"
-	"dashu-control-plane/internal/platform/logging"
-	"dashu-control-plane/internal/platform/tracing"
-	"dashu-control-plane/internal/transport/httpapi"
+	"dashu-control-panel/internal/application/target"
+	"dashu-control-panel/internal/infrastructure/integration/authn"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/infrastructure/integration/httpclient"
+	"dashu-control-panel/internal/infrastructure/integration/targetdemo"
+	"dashu-control-panel/internal/platform/httppolicy"
+	"dashu-control-panel/internal/platform/logging"
+	"dashu-control-panel/internal/platform/tracing"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 // 端口、DNS 与标识符上界集中登记，避免业务魔幻数字散落在装配代码中。

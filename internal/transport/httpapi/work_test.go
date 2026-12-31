@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	w "dashu-control-plane/internal/application/work"
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/transport/httpapi"
+	w "dashu-control-panel/internal/application/work"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 func TestWorkflowHTTPVersionAndResourceOwnerApproval(t *testing.T) {

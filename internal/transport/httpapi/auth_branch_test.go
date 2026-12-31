@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/authn"
-	"dashu-control-plane/internal/infrastructure/integration/demo"
-	"dashu-control-plane/internal/platform/specconst"
-	"dashu-control-plane/internal/transport/httpapi"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/authn"
+	"dashu-control-panel/internal/infrastructure/integration/demo"
+	"dashu-control-panel/internal/platform/specconst"
+	"dashu-control-panel/internal/transport/httpapi"
 )
 
 const branchToken = "trusted-access-token"

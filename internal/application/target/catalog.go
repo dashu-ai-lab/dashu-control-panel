@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sort"
 
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // 正式目录规模、分组数与两类实施状态数量由目标契约冻结，不随装配提级。

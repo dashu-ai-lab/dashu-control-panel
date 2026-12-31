@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	w "dashu-control-plane/internal/application/work"
-	r "dashu-control-plane/internal/domain/resource"
+	w "dashu-control-panel/internal/application/work"
+	r "dashu-control-panel/internal/domain/resource"
 	"errors"
 	"net/http"
 	"net/url"

@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"dashu-control-plane/internal/application/target"
-	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-panel/internal/application/target"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 // ActorCredentialSource obtains audience-specific service credentials and a

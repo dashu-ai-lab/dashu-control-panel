@@ -2,10 +2,10 @@ package release
 
 import (
 	"context"
-	"dashu-control-plane/internal/application/command"
-	a "dashu-control-plane/internal/domain/approval"
-	d "dashu-control-plane/internal/domain/release"
-	r "dashu-control-plane/internal/domain/resource"
+	"dashu-control-panel/internal/application/command"
+	a "dashu-control-panel/internal/domain/approval"
+	d "dashu-control-panel/internal/domain/release"
+	r "dashu-control-panel/internal/domain/resource"
 	"time"
 )
 

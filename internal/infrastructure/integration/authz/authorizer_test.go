@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	r "dashu-control-plane/internal/domain/resource"
-	"dashu-control-plane/internal/infrastructure/integration/authz"
-	"dashu-control-plane/internal/platform/specconst"
+	r "dashu-control-panel/internal/domain/resource"
+	"dashu-control-panel/internal/infrastructure/integration/authz"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 var fixed = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)

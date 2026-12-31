@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // 本机夹具地址集中登记，避免表驱动用例反复书写同一远端源。
@@ -36,7 +36,7 @@ func TestControlAPIHasNoDatabaseDependency(t *testing.T) {
 		}
 		path, standard := fields[0], fields[1] == "true"
 		if strings.HasPrefix(path, "database/sql") ||
-			(!standard && !strings.HasPrefix(path, "dashu-control-plane/")) ||
+			(!standard && !strings.HasPrefix(path, "dashu-control-panel/")) ||
 			strings.Contains(path, "/persistence/") || strings.HasSuffix(path, "/migrations") {
 			t.Errorf("forbidden control API dependency: %s", path)
 		}
@@ -253,12 +253,12 @@ const (
 // changeArtifactPath 兼容归档前后位置；归档后静态台账仍复验归档制品。
 func changeArtifactPath(name string) string {
 	active := filepath.Join("..", "..", "..", "openspec", "changes",
-		"dashu-control-plane-dev", name)
+		"dashu-control-panel-dev", name)
 	if _, err := os.Stat(active); err == nil {
 		return active
 	}
 	return filepath.Join("..", "..", "..", "openspec", "changes", "archive",
-		"2026-12-30-dashu-control-plane-dev", name)
+		"2026-12-30-dashu-control-panel-dev", name)
 }
 
 // 台账逐条含承接位置、默认阻断、责任域与证据类型，且无条目被提级或勾选。
@@ -340,7 +340,7 @@ func TestDeliveryEvidenceLedgerKeepsBlockedCaseUnchecked(t *testing.T) {
 	}
 	section := text[start:]
 	for _, want := range []string{
-		"dashu-control-plane-dev", "4/4", "specs/control-plane-auth-context/spec.md",
+		"dashu-control-panel-dev", "4/4", "specs/control-plane-auth-context/spec.md",
 		"specs/control-plane-contract-api/spec.md", "specs/control-plane-command-orchestration/spec.md",
 		"specs/control-plane-read-projection/spec.md", "specs/control-plane-downstream-adapters/spec.md",
 		"specs/control-plane-host-assembly/spec.md", "103 路径／121 操作／9 分组",
@@ -368,7 +368,7 @@ func TestDeliveryEvidenceLedgerKeepsBlockedCaseUnchecked(t *testing.T) {
 
 // 不引入架构框架，直接用导入解析阻止分层方向回退。
 func TestLayerDependencies(t *testing.T) {
-	const prefix = "dashu-control-plane/internal/"
+	const prefix = "dashu-control-panel/internal/"
 	// platform 是不依赖任何业务层的共享常量叶包，各层只可读取常量与带码错误。
 	allowed := map[string]map[string]bool{
 		"domain":      {"domain": true, "platform": true},
@@ -402,7 +402,7 @@ func TestLayerDependencies(t *testing.T) {
 					}
 				} else if layer == "domain" || layer == "application" {
 					if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") ||
-						strings.HasPrefix(p, "dashu-control-plane/") {
+						strings.HasPrefix(p, "dashu-control-panel/") {
 						t.Errorf("%s must not import external dependency %s", path, p)
 					}
 				}

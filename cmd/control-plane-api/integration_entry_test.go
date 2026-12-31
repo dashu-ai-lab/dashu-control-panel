@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/application/target"
+	"dashu-control-panel/internal/application/target"
 )
 
 // 步骤顺序、证据等级与缺项条件集中登记，报告只输出白名单字段。
@@ -159,7 +159,7 @@ func TestIsolatedIntegrationReportHasNoCredentials(t *testing.T) {
 		}
 		path, standard := fields[0], fields[1] == "true"
 		if strings.HasPrefix(path, "database/sql") ||
-			(!standard && !strings.HasPrefix(path, "dashu-control-plane/")) ||
+			(!standard && !strings.HasPrefix(path, "dashu-control-panel/")) ||
 			strings.Contains(path, "/persistence/") || strings.HasSuffix(path, "/migrations") {
 			t.Fatal("联调入口引入数据库或非标准库依赖", line)
 		}

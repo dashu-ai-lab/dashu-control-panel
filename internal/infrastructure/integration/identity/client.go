@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	r "dashu-control-plane/internal/domain/resource"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 const audience = "control-plane-api"

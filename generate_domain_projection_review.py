@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-PUBLIC = ROOT / 'access/dashu-control-plane/openapi.control-v2-target.yaml'
+PUBLIC = ROOT / 'access/dashu-control-panel/openapi.control-v2-target.yaml'
 GROUPS = {
     'task/dashu-task': (
         'openapi.task-coordination-v1-review.yaml', '/tasks',

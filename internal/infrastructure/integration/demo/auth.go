@@ -2,7 +2,7 @@ package demo
 
 import (
 	"crypto/subtle"
-	r "dashu-control-plane/internal/domain/resource"
+	r "dashu-control-panel/internal/domain/resource"
 	"net/http"
 	"strings"
 )

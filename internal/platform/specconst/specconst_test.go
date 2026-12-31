@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 // marshalEnvelope 返回报文与字段名集合，用于断言顶层不出现第四字段。

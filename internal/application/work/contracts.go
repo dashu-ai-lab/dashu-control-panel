@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	r "dashu-control-plane/internal/domain/resource"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 type Material struct {

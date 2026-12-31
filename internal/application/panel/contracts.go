@@ -3,7 +3,7 @@ package panel
 
 import (
 	"context"
-	r "dashu-control-plane/internal/domain/resource"
+	r "dashu-control-panel/internal/domain/resource"
 )
 
 type ResourceInput struct {

@@ -1,3 +1,3 @@
-module dashu-control-plane
+module dashu-control-panel
 
 go 1.24.0

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-plane/internal/platform/httppolicy"
-	"dashu-control-plane/internal/platform/specconst"
+	"dashu-control-panel/internal/platform/httppolicy"
+	"dashu-control-panel/internal/platform/specconst"
 )
 
 func TestCanonicalRejectsUnfrozenCandidates(t *testing.T) {
