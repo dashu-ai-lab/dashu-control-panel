@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 追踪与请求号的随机字节数与正式路径前缀集中登记。

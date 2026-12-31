@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"dashu-control-panel/internal/platform/logging"
-	"dashu-control-panel/internal/platform/specconst"
-	"dashu-control-panel/internal/platform/tracing"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/logging"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/tracing"
 )
 
 const parentTrace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"

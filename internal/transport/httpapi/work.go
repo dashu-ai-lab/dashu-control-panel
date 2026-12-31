@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	w "dashu-control-panel/internal/application/work"
-	r "dashu-control-panel/internal/domain/resource"
 	"errors"
 	"net/http"
 	"net/url"
@@ -10,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	w "github.com/dashu-ai-lab/dashu-control-panel/internal/application/work"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)

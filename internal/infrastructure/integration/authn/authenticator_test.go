@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/infrastructure/integration/authn"
-	"dashu-control-panel/internal/platform/specconst"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/infrastructure/integration/authn"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 var fixedNow = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)

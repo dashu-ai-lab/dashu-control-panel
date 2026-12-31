@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	w "dashu-control-panel/internal/application/work"
-	r "dashu-control-panel/internal/domain/resource"
+	w "github.com/dashu-ai-lab/dashu-control-panel/internal/application/work"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // Work simulates task, template and approval services. It never executes a model or reads files.

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 隔离传输的超时上界在构造期固定，注入配置不能取消握手或响应头截止。

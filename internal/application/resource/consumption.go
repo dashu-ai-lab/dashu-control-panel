@@ -6,11 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-
-	d "dashu-control-panel/internal/domain/resource"
 	"net/url"
 	"strings"
 	"time"
+
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type GrantInput struct {

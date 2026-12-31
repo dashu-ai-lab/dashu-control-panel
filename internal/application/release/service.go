@@ -2,11 +2,12 @@ package release
 
 import (
 	"context"
-	"dashu-control-panel/internal/application/command"
-	a "dashu-control-panel/internal/domain/approval"
-	d "dashu-control-panel/internal/domain/release"
-	r "dashu-control-panel/internal/domain/resource"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/command"
+	a "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/approval"
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/release"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // ReleaseResourceReader is deliberately narrower than the resource service.

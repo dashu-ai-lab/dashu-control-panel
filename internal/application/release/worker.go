@@ -2,9 +2,10 @@ package release
 
 import (
 	"context"
-	d "dashu-control-panel/internal/domain/release"
-	r "dashu-control-panel/internal/domain/resource"
 	"time"
+
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/release"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // The durable operation table doubles as the work queue. Claim increments a fencing epoch.

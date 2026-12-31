@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"dashu-control-panel/internal/application/target"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
 )
 
 const resourceReadAudience = "resource-catalog-management"

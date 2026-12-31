@@ -3,7 +3,8 @@ package panel
 
 import (
 	"context"
-	r "dashu-control-panel/internal/domain/resource"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type ResourceInput struct {

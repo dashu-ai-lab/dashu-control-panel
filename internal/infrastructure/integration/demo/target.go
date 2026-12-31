@@ -3,8 +3,9 @@ package demo
 
 import (
 	"context"
-	d "dashu-control-panel/internal/domain/release"
-	r "dashu-control-panel/internal/domain/resource"
+
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/release"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type Effects interface {

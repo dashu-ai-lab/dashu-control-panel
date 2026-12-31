@@ -2,9 +2,10 @@ package demo
 
 import (
 	"crypto/subtle"
-	r "dashu-control-panel/internal/domain/resource"
 	"net/http"
 	"strings"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // StaticAuth is scoped to local development; no identity is taken from request headers other than the credential.

@@ -1,10 +1,11 @@
 package approval
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
 	"errors"
 	"testing"
 	"time"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func TestDecision(t *testing.T) {

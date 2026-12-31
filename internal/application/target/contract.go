@@ -4,7 +4,6 @@ package target
 
 import (
 	"context"
-	r "dashu-control-panel/internal/domain/resource"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type Object = map[string]any

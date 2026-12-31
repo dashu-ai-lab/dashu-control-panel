@@ -1,13 +1,14 @@
 package main
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/infrastructure/integration/demo"
-	"dashu-control-panel/internal/platform/specconst"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/infrastructure/integration/demo"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 配置边界与协议固定值集中登记，避免业务魔幻数字散落在装配代码中。

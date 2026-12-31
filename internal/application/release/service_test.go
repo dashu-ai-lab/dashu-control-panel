@@ -2,12 +2,13 @@ package release
 
 import (
 	"context"
-	a "dashu-control-panel/internal/domain/approval"
-	d "dashu-control-panel/internal/domain/release"
-	r "dashu-control-panel/internal/domain/resource"
 	"errors"
 	"testing"
 	"time"
+
+	a "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/approval"
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/release"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type fakeStore struct{ tx *fakeTx }

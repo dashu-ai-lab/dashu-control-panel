@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-panel/internal/application/target"
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 const catalogSize = 121

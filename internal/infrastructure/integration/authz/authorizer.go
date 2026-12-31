@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	r "dashu-control-panel/internal/domain/resource"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // 权威结论只有显式放行／拒绝／不可判定三种；未知结论一律收敛到不可判定。

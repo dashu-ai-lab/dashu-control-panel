@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/platform/specconst"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 两条分支的请求头、Cookie 名称与 Bearer 前缀集中登记。

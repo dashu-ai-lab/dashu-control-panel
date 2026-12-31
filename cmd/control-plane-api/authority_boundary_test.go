@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-panel/internal/application/target"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
 )
 
 // 与 scripts/check_go_quality.py 的权威边界禁词同源，测试只复验判定口径。

@@ -1,10 +1,6 @@
 package httpapi
 
 import (
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/infrastructure/integration/demo"
-	"dashu-control-panel/internal/platform/specconst"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +10,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/infrastructure/integration/demo"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 分页列表数量与生成目录同源复验，避免用单个接口代表全量列表语义。

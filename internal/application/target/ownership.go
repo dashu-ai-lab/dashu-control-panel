@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/platform/specconst"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 归属规模由目标契约与总体方案 V3.5 §2.0.1 冻结，不随装配或静态核对提级。

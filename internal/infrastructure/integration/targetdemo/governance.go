@@ -1,9 +1,10 @@
 package targetdemo
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
 	"sort"
 	"time"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // Two named fixture reviewers are authorized for demo resources. This is an

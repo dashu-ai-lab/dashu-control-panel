@@ -4,10 +4,11 @@ package command
 import (
 	"context"
 	"crypto/sha256"
-	"dashu-control-panel/internal/domain/resource"
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type Log interface {

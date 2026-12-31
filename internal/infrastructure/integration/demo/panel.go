@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	p "dashu-control-panel/internal/application/panel"
-	r "dashu-control-panel/internal/domain/resource"
+	p "github.com/dashu-ai-lab/dashu-control-panel/internal/application/panel"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // Panel simulates downstream service APIs in process. Nothing is persisted or sent over the network.

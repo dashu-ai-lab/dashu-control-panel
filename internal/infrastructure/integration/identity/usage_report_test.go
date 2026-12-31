@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	r "dashu-control-panel/internal/domain/resource"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func TestUsageReportCredentialSource(t *testing.T) {

@@ -1,9 +1,10 @@
 package targetdemo
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
 	"sort"
 	"time"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func (m *Service) tasks(a r.Actor, n string, q Q) (R, error) {

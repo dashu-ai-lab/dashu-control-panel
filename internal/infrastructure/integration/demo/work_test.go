@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	w "dashu-control-panel/internal/application/work"
-	r "dashu-control-panel/internal/domain/resource"
+	w "github.com/dashu-ai-lab/dashu-control-panel/internal/application/work"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func TestMockTaskCancellationAccessAndContinuation(t *testing.T) {

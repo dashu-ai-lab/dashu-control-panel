@@ -1,9 +1,10 @@
 package targetdemo
 
 import (
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func (m *Service) delivery(a r.Actor, n string, q Q) (R, error) {

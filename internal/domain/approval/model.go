@@ -1,8 +1,9 @@
 package approval
 
 import (
-	"dashu-control-panel/internal/domain/resource"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type Approval struct {

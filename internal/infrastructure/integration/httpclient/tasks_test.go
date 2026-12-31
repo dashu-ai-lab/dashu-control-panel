@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 type taskCredentials func(context.Context, r.Actor, string) (string, string, error)

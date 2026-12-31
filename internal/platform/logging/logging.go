@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"dashu-control-panel/internal/platform/specconst"
-	"dashu-control-panel/internal/platform/tracing"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/tracing"
 )
 
 // 字段长度上界与敏感标记集中登记；日志字段采用白名单，不接受任意键值。

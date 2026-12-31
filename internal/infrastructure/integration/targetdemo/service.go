@@ -6,9 +6,6 @@ package targetdemo
 import (
 	"context"
 	"crypto/sha256"
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/platform/specconst"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 type O = target.Object

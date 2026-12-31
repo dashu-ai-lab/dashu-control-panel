@@ -1,8 +1,9 @@
 package targetdemo
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
 	"unicode/utf8"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // 演示只支持已知的单负责人策略；未知或缺失的条件不能按不适用处理。

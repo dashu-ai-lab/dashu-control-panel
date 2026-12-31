@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"dashu-control-panel/internal/infrastructure/integration/httpclient"
-	"dashu-control-panel/internal/transport/httpapi"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/infrastructure/integration/httpclient"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/transport/httpapi"
 )
 
 func TestIdentityPilotOnline(t *testing.T) {

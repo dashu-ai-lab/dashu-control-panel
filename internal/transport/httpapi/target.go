@@ -2,9 +2,6 @@ package httpapi
 
 import (
 	"bytes"
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/platform/specconst"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +16,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // NewTarget exposes only the reviewed v2 contract. Legacy local demo and the

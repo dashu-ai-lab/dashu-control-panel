@@ -1,9 +1,10 @@
 package targetdemo
 
 import (
-	r "dashu-control-panel/internal/domain/resource"
 	"path"
 	"strings"
+
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func (m *Service) projects(a r.Actor, n string, q Q) (R, error) {

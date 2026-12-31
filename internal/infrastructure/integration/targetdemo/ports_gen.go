@@ -3,8 +3,9 @@ package targetdemo
 
 import (
 	"context"
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 func (m *Service) Ports() target.Ports {

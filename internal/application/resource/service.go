@@ -2,9 +2,10 @@ package resource
 
 import (
 	"context"
-	"dashu-control-panel/internal/application/command"
-	d "dashu-control-panel/internal/domain/resource"
 	"time"
+
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/command"
+	d "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
 )
 
 // Tx is owned by the use case; it never exposes driver or SQL types.

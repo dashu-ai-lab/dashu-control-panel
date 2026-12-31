@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 未冻结的确认头特征、证据字段与候选路径片段集中登记。

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 // 本机夹具地址集中登记，避免表驱动用例反复书写同一远端源。
@@ -36,7 +36,7 @@ func TestControlAPIHasNoDatabaseDependency(t *testing.T) {
 		}
 		path, standard := fields[0], fields[1] == "true"
 		if strings.HasPrefix(path, "database/sql") ||
-			(!standard && !strings.HasPrefix(path, "dashu-control-panel/")) ||
+			(!standard && !strings.HasPrefix(path, "github.com/dashu-ai-lab/dashu-control-panel/")) ||
 			strings.Contains(path, "/persistence/") || strings.HasSuffix(path, "/migrations") {
 			t.Errorf("forbidden control API dependency: %s", path)
 		}
@@ -368,7 +368,7 @@ func TestDeliveryEvidenceLedgerKeepsBlockedCaseUnchecked(t *testing.T) {
 
 // 不引入架构框架，直接用导入解析阻止分层方向回退。
 func TestLayerDependencies(t *testing.T) {
-	const prefix = "dashu-control-panel/internal/"
+	const prefix = "github.com/dashu-ai-lab/dashu-control-panel/internal/"
 	// platform 是不依赖任何业务层的共享常量叶包，各层只可读取常量与带码错误。
 	allowed := map[string]map[string]bool{
 		"domain":      {"domain": true, "platform": true},
@@ -402,7 +402,7 @@ func TestLayerDependencies(t *testing.T) {
 					}
 				} else if layer == "domain" || layer == "application" {
 					if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") ||
-						strings.HasPrefix(p, "dashu-control-panel/") {
+						strings.HasPrefix(p, "github.com/dashu-ai-lab/dashu-control-panel/") {
 						t.Errorf("%s must not import external dependency %s", path, p)
 					}
 				}

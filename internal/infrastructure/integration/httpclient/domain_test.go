@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"dashu-control-panel/internal/application/target"
-	r "dashu-control-panel/internal/domain/resource"
-	"dashu-control-panel/internal/platform/specconst"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/application/target"
+	r "github.com/dashu-ai-lab/dashu-control-panel/internal/domain/resource"
+	"github.com/dashu-ai-lab/dashu-control-panel/internal/platform/specconst"
 )
 
 const domainTestOrigin = "https://task.dashu-ai.yoodo.live"
